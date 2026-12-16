@@ -19,6 +19,13 @@ const csp = [
 const nextConfig: NextConfig = {
   serverExternalPackages: ["google-auth-library", "exceljs", "jspdf", "jspdf-autotable"],
   poweredByHeader: false,
+  // Logo untuk PDF/Word dibaca dari public/ lewat fs. Di Vercel folder public tidak ikut paket fungsi kecuali dilacak di sini;
+  // tanpa ini dokumen terbuat tanpa logo di production. JANGAN dihapus.
+  outputFileTracingIncludes: {
+    "/api/tindak-lanjut/case/**": ["./public/logo-gapura.png"],
+    "/api/export": ["./public/logo-gapura.png"],
+    "/api/cabang-export/**": ["./public/logo-gapura.png"],
+  },
   // Metadata (link manifest) harus tertulis di <head> sejak awal. Secara bawaan Next mengalirkannya di <body> untuk browser biasa,
   // dan Chrome hanya membaca <link rel="manifest"> di <head>: akibatnya tombol pasang (pintasan laptop) tidak pernah muncul. JANGAN dibalik.
   htmlLimitedBots: /.*/,

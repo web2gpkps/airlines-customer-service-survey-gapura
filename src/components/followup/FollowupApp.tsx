@@ -179,7 +179,7 @@ export function FollowupApp({ initial, role }: { initial: FollowupView; role: Ro
 
   return (
     <div className="min-h-dvh">
-      <header className="runway border-b border-line">
+      <header className="runway border-b border-line md:sticky md:top-0 md:z-30">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-4 px-4 pt-5 pb-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-4 sm:gap-5">
             <Image src="/logo-gapura.webp" alt="Gapura Airport Services" width={1052} height={569} priority className="h-10 w-auto shrink-0 sm:h-12" />
