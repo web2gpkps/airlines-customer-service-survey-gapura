@@ -19,8 +19,19 @@ const csp = [
 const nextConfig: NextConfig = {
   serverExternalPackages: ["google-auth-library", "exceljs", "jspdf", "jspdf-autotable"],
   poweredByHeader: false,
+  // Metadata (link manifest) harus tertulis di <head> sejak awal. Secara bawaan Next mengalirkannya di <body> untuk browser biasa,
+  // dan Chrome hanya membaca <link rel="manifest"> di <head>: akibatnya tombol pasang (pintasan laptop) tidak pernah muncul. JANGAN dibalik.
+  htmlLimitedBots: /.*/,
   async headers() {
     return [
+      // Service worker tidak boleh di-cache browser/CDN supaya pembaruan langsung dipakai; cakupan seluruh situs.
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
       {
         source: "/:path*",
         headers: [

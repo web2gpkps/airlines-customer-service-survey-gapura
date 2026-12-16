@@ -36,5 +36,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Unggahan evidence dilewati: proxy menyangga isi permintaan maksimal 10 MB. Route itu memeriksa peran dan asal permintaan sendiri.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/tindak-lanjut/evidence|.*\\.(?:png|webp|svg|ico|jpg)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/tindak-lanjut/evidence|sw\\.js$|manifest\\.webmanifest$|.*\\.(?:png|webp|svg|ico|jpg)$).*)"],
 };
