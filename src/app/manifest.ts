@@ -4,8 +4,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Airline Customer CSS Survey",
-    short_name: "CSS Airline",
+    name: "AIRLINE CSS",
+    short_name: "AIRLINE CSS",
     description: "Dashboard index kepuasan pelanggan maskapai, PT Gapura Angkasa",
     lang: "id",
     start_url: "/?source=pwa",
