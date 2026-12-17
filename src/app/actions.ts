@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { assertAdmin } from "@/lib/admin";
+import { clearAgathaMenuCookie } from "@/lib/followup/auth";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { parseScope, scopeToSearch } from "@/lib/filters";
 import { clearSheetCache } from "@/lib/sheets";
@@ -15,6 +16,7 @@ export async function refreshData() {
 
 export async function logout() {
   (await cookies()).delete(SESSION_COOKIE);
+  await clearAgathaMenuCookie();
   redirect("/login");
 }
 

@@ -2,6 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { AGATHA_SESSION_MAX_AGE_S, agathaMatches, createAgathaSessionToken, SESSION_COOKIE } from "@/lib/auth";
 import { buildCandidates, responseDetail, type ResponseDetail } from "@/lib/followup/candidates";
 import { AGATHA_NAME, AGATHA_SESSION_MS, FOLLOWUP_COOKIE, FOLLOWUP_SESSION_MS, actorLabel, followupSecret, menuPasswords, requireEditor, requireRole } from "@/lib/followup/auth";
 import { buildSummary } from "@/lib/followup/classify";
@@ -64,6 +65,20 @@ export async function loginFollowup(_prev: LoginState, form: FormData): Promise<
   // Akun Bu Agatha (hanya bila bukan password peran lain): sesi 30 hari dan nama pribadi di sesi.
   const isAgatha = isAgathaPw && !isAdminPw && !isManagerPw && !isViewerPw;
   const ttl = isAgatha ? AGATHA_SESSION_MS : FOLLOWUP_SESSION_MS;
+  // Sekali memasukkan PIN Bu Agatha di sini juga membuka dashboard utama (30 hari), bila dashboard sudah dikonfigurasi.
+  if (isAgatha && (await agathaMatches(password))) {
+    try {
+      (await cookies()).set(SESSION_COOKIE, await createAgathaSessionToken(), {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: AGATHA_SESSION_MAX_AGE_S,
+      });
+    } catch {
+      // Dashboard belum dikonfigurasi: menu tetap terbuka.
+    }
+  }
   (await cookies()).set(FOLLOWUP_COOKIE, await signSession(isAgatha ? { exp: Date.now() + ttl, role, name: AGATHA_NAME } : { exp: Date.now() + ttl, role }, fSecret), {
     httpOnly: true,
     sameSite: "lax",
@@ -76,7 +91,10 @@ export async function loginFollowup(_prev: LoginState, form: FormData): Promise<
 
 export async function logoutFollowup() {
   // Hanya mengakhiri sesi menu ini; sesi dashboard utama (bila ada) tidak disentuh.
-  (await cookies()).delete(FOLLOWUP_COOKIE);
+  const jar = await cookies();
+  jar.delete(FOLLOWUP_COOKIE);
+  // Sesi dashboard milik Bu Agatha (token berawalan "a.", 30 hari) ikut ditutup; sesi dashboard admin biasa tidak disentuh.
+  if (jar.get(SESSION_COOKIE)?.value?.startsWith("a.")) jar.delete(SESSION_COOKIE);
   redirect("/tindak-lanjut/masuk");
 }
 

@@ -10,7 +10,8 @@
  */
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { authSecret, readSession } from "../session";
+import { agathaPassword } from "../auth";
+import { authSecret, readSession, signSession } from "../session";
 import { ROLE_LABEL, canEdit, type Role } from "./types";
 
 export const FOLLOWUP_COOKIE = "airline_tindak_lanjut";
@@ -27,10 +28,8 @@ export function menuPasswords(): { admin?: string; manager?: string; viewer?: st
     admin: pick(process.env.FOLLOWUP_ADMIN_PASSWORD),
     manager: pick(process.env.FOLLOWUP_MANAGER_PASSWORD),
     viewer: pick(process.env.FOLLOWUP_VIEWER_PASSWORD),
-    // Harus berbeda dari password menu lain, supaya satu password tidak bisa bermakna dua akun.
-    agatha: ((v) => (v && v !== process.env.FOLLOWUP_ADMIN_PASSWORD && v !== process.env.FOLLOWUP_MANAGER_PASSWORD && v !== process.env.FOLLOWUP_VIEWER_PASSWORD ? v : undefined))(
-      pick(process.env.FOLLOWUP_AGATHA_PASSWORD),
-    ),
+    // Harus berbeda dari semua password lain (diperiksa di agathaPassword), supaya satu password tidak bisa bermakna dua akun.
+    agatha: agathaPassword() ?? undefined,
   };
 }
 
@@ -47,6 +46,25 @@ async function readMenuSession() {
   const secret = followupSecret();
   if (!secret) return null;
   return readSession<{ exp: number; role?: string; name?: string }>((await cookies()).get(FOLLOWUP_COOKIE)?.value, secret);
+}
+
+/** Memasang cookie sesi menu untuk Bu Agatha (Management, 30 hari). Dipakai login menu dan login dashboard. */
+export async function setAgathaMenuCookie(): Promise<void> {
+  const secret = followupSecret();
+  if (!secret) return;
+  (await cookies()).set(FOLLOWUP_COOKIE, await signSession({ exp: Date.now() + AGATHA_SESSION_MS, role: "manager", name: AGATHA_NAME }, secret), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: AGATHA_SESSION_MS / 1000,
+  });
+}
+
+/** Keluar dari dashboard: bila sesi menu yang terbuka milik Bu Agatha, ikut ditutup (sesinya 30 hari, jangan tertinggal). */
+export async function clearAgathaMenuCookie(): Promise<void> {
+  const session = await readMenuSession();
+  if (session?.name === AGATHA_NAME) (await cookies()).delete(FOLLOWUP_COOKIE);
 }
 
 /** Nama pelaku untuk kolom "Diubah Oleh": nama akun pribadi bila ada, selain itu nama peran. */

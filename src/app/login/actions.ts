@@ -2,7 +2,17 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { SESSION_COOKIE, SESSION_MAX_AGE_S, authConfigured, createSessionToken, passwordMatches } from "@/lib/auth";
+import {
+  AGATHA_SESSION_MAX_AGE_S,
+  SESSION_COOKIE,
+  SESSION_MAX_AGE_S,
+  agathaMatches,
+  authConfigured,
+  createAgathaSessionToken,
+  createSessionToken,
+  passwordMatches,
+} from "@/lib/auth";
+import { setAgathaMenuCookie } from "@/lib/followup/auth";
 
 export interface LoginState {
   error?: string;
@@ -30,15 +40,19 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   if (tooManyAttempts(ip)) return { error: "Terlalu banyak percobaan. Coba lagi dalam beberapa menit." };
 
   const password = String(formData.get("password") ?? "").slice(0, 200);
-  if (!(await passwordMatches(password))) return { error: "Password salah." };
+  // Dua pintu: password dashboard (admin, 8 jam) atau password akun Bu Agatha (30 hari, sekaligus membuka menu Tindak Lanjut).
+  const [isAdminPw, isAgathaPw] = await Promise.all([passwordMatches(password), agathaMatches(password)]);
+  if (!isAdminPw && !isAgathaPw) return { error: "Password salah." };
 
-  (await cookies()).set(SESSION_COOKIE, await createSessionToken(), {
+  const asAgatha = !isAdminPw && isAgathaPw;
+  (await cookies()).set(SESSION_COOKIE, asAgatha ? await createAgathaSessionToken() : await createSessionToken(), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: SESSION_MAX_AGE_S,
+    maxAge: asAgatha ? AGATHA_SESSION_MAX_AGE_S : SESSION_MAX_AGE_S,
   });
+  if (asAgatha) await setAgathaMenuCookie();
   attempts.delete(ip);
 
   // Hanya path internal yang boleh dituju setelah login (cegah open redirect).
