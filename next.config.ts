@@ -29,6 +29,8 @@ const nextConfig: NextConfig = {
   // Metadata (link manifest) harus tertulis di <head> sejak awal. Secara bawaan Next mengalirkannya di <body> untuk browser biasa,
   // dan Chrome hanya membaca <link rel="manifest"> di <head>: akibatnya tombol pasang (pintasan laptop) tidak pernah muncul. JANGAN dibalik.
   htmlLimitedBots: /.*/,
+  // Unggah balasan cabang (Excel + evidence) lewat server action; batas badan permintaan Vercel 4,5 MB, jadi 4 MB.
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   async headers() {
     return [
       // Service worker tidak boleh di-cache browser/CDN supaya pembaruan langsung dipakai; cakupan seluruh situs.

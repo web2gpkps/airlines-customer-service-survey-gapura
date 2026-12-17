@@ -10,9 +10,12 @@ export const maxDuration = 60;
 
 const text = (message: string, status: number) => new Response(message, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 
-/** Unduh laporan satu case: PDF (laporan final) atau Word (form tindak lanjut). Semua peran menu boleh mengunduh. */
+/** Unduh laporan satu case: PDF (laporan final) atau Word (form tindak lanjut). Admin, Management, dan Lihat saja; akses cabang tidak (memuat identitas penumpang). */
 export async function GET(_request: Request, ctx: { params: Promise<{ id: string; jenis: string }> }) {
-  if (!(await getRole())) return text("Tidak diizinkan.", 401);
+  const role = await getRole();
+  if (!role) return text("Tidak diizinkan.", 401);
+  // Dokumen case memuat nama dan No. HP penumpang: tidak untuk akses cabang.
+  if (role === "cabang") return text("Tidak diizinkan.", 403);
   const { id, jenis } = await ctx.params;
   if (!ID_PATTERN.test(id) || (jenis !== "pdf" && jenis !== "word")) return text("Permintaan tidak valid.", 400);
   try {

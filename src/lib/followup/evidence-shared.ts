@@ -14,6 +14,14 @@ export const EVIDENCE_MAX_BYTES = 4 * 1024 * 1024;
 export const EVIDENCE_MAX_FILES = 5; // per simpan
 export const EVIDENCE_TITLE_MAX = 100;
 
+// Evidence yang ikut balasan paket cabang: satu kali kirim, jadi dibatasi lebih ketat supaya tidak ditolak server
+// (badan permintaan Vercel 4,5 MB; `serverActions.bodySizeLimit` = 4mb di next.config.ts).
+export const PACKAGE_EVIDENCE_MAX_FILES = 3;
+export const PACKAGE_EVIDENCE_FILE_BYTES = 3 * 1024 * 1024;
+export const PACKAGE_EVIDENCE_TOTAL_BYTES = 3.5 * 1024 * 1024;
+/** Jenis berkas evidence paket: foto, PDF, Word, Excel, PowerPoint (teks TXT dan CSV tidak diterima). */
+export const PACKAGE_EVIDENCE_EXTS: string[] = Object.values(EVIDENCE_GROUPS).flatMap((g) => g.exts).filter((e) => e !== "txt" && e !== "csv");
+
 export const ALL_EVIDENCE_EXTS: string[] = Object.values(EVIDENCE_GROUPS).flatMap((g) => g.exts);
 
 export const extOf = (name: string): string => (name.includes(".") ? name.split(".").pop()!.toLowerCase() : "");

@@ -10,14 +10,18 @@ export const dynamic = "force-dynamic";
  * dijalankan di belakang layar dan dibatasi satu kali per 60 detik untuk seluruh pengguna.
  */
 export async function GET(request: Request) {
-  if (!(await getRole())) return new Response("Perlu login.", { status: 401, headers: { "Cache-Control": "no-store" } });
+  const role = await getRole();
+  if (!role) return new Response("Perlu login.", { status: 401, headers: { "Cache-Control": "no-store" } });
 
-  after(async () => {
-    await syncTracker({ minIntervalMs: 60_000 });
-  });
+  // Akses cabang hanya membaca: sinkronisasi (menulis ke Database) tidak dipicu dari sesi cabang.
+  if (role !== "cabang") {
+    after(async () => {
+      await syncTracker({ minIntervalMs: 60_000 });
+    });
+  }
 
   try {
-    const view = await loadView();
+    const view = await loadView({ forCabang: role === "cabang" });
     const etag = `"${view.version}"`;
     const headers = { "Cache-Control": "no-store", ETag: etag };
     if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });

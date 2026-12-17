@@ -1,12 +1,16 @@
 import { getDashboardData } from "../sheets";
 import { appreciationSummary, buildCandidates } from "./candidates";
 import { lastSync, syncDisabled } from "./sync";
+import type { PackageSummary } from "./package-core";
+import { listSummaries } from "./package-service";
 import { readTracker } from "./tracker";
 import type { AppreciationItem, FollowupItem } from "./types";
 
 export interface FollowupView {
   items: FollowupItem[];
   appreciation: AppreciationItem[];
+  /** Paket laporan cabang yang sudah dibuat (tab Per Cabang). */
+  packages: PackageSummary[];
   /** Jawaban yang perlu ditindaklanjuti tetapi belum masuk sheet (menunggu sinkronisasi berikutnya). */
   pending: number;
   syncedAt: number | null;
@@ -26,8 +30,17 @@ function fnv(text: string): string {
   return h.toString(36);
 }
 
-export async function loadView(): Promise<FollowupView> {
-  const [data, snap] = await Promise.all([getDashboardData(), readTracker()]);
+/** forCabang: akses cabang tidak menerima daftar apresiasi (jawaban penumpang yang tidak perlu tindak lanjut). */
+export async function loadView(opts: { forCabang?: boolean } = {}): Promise<FollowupView> {
+  const [data, snap, packages] = await Promise.all([
+    getDashboardData(),
+    readTracker(),
+    // Paket adalah fitur tambahan: gangguan membaca tab Paket tidak boleh menjatuhkan seluruh halaman.
+    listSummaries().catch((err) => {
+      console.error("Gagal membaca paket laporan:", err);
+      return [] as PackageSummary[];
+    }),
+  ]);
   const tracked = new Set(snap.items.filter((i) => i.responseId).map((i) => i.responseId));
 
   const appreciation: AppreciationItem[] = [];
@@ -48,6 +61,7 @@ export async function loadView(): Promise<FollowupView> {
     });
   }
   appreciation.sort((a, b) => b.date.localeCompare(a.date));
+  if (opts.forCabang) appreciation.length = 0;
 
   // Riwayat perubahan hanya dimuat saat satu item dibuka, bukan di daftar.
   const items = snap.items.map((i) => ({ ...i, history: "" }));
@@ -55,11 +69,12 @@ export async function loadView(): Promise<FollowupView> {
   return {
     items,
     appreciation,
+    packages,
     pending,
     syncedAt: sync?.ran ? sync.at : null,
     syncError: sync?.error ?? null,
     syncDisabled: syncDisabled(),
-    version: fnv(items.map((i) => `${i.id}${i.updatedAt}${i.status}${i.pic}${i.action}${i.target}${i.done}${i.klass}${i.priority}${i.category}${i.evidence.length}`).join("|") + `|${appreciation.length}|${pending}`),
+    version: fnv(items.map((i) => `${i.id}${i.updatedAt}${i.status}${i.pic}${i.action}${i.target}${i.done}${i.klass}${i.priority}${i.category}${i.evidence.length}`).join("|") + `|${appreciation.length}|${pending}|` + packages.map((p) => `${p.code}${p.marks}${p.lastUploadAt}`).join(",")),
     generatedAt: Date.now(),
   };
 }

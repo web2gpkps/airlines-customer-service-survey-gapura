@@ -66,7 +66,7 @@ async function fetchDashboardData(): Promise<ServerDashboardData> {
   const sheet = SEGMENT_META.airline.sheet;
 
   const metaRes = await fetch(`${base}?fields=sheets.properties.title`, { headers, cache: "no-store" });
-  if (!metaRes.ok) throw new Error(`Google Sheets API ${metaRes.status}`);
+  if (!metaRes.ok) throw new Error(`Database API ${metaRes.status}`);
   const titles = new Set(
     ((await metaRes.json()) as { sheets: { properties: { title: string } }[] }).sheets.map((s) => s.properties.title),
   );
@@ -76,7 +76,7 @@ async function fetchDashboardData(): Promise<ServerDashboardData> {
   url.searchParams.append("ranges", `'${sheet.replace(/'/g, "''")}'`);
   url.searchParams.set("valueRenderOption", "FORMATTED_VALUE");
   const res = await fetch(url, { headers, cache: "no-store" });
-  if (!res.ok) throw new Error(`Google Sheets API ${res.status}`);
+  if (!res.ok) throw new Error(`Database API ${res.status}`);
   const json = (await res.json()) as { valueRanges: { values?: string[][] }[] };
   const rows = json.valueRanges[0]?.values ?? [];
 

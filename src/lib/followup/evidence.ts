@@ -83,7 +83,7 @@ export interface UploadedFile {
 
 /** Kirim satu berkas ke Drive. Melempar galat berpesan jelas bila gagal. */
 export async function uploadToDrive(fileName: string, bytes: Uint8Array): Promise<UploadedFile> {
-  if (!evidenceConfigured()) throw new Error("Penyimpanan evidence belum tersambung ke Google Drive.");
+  if (!evidenceConfigured()) throw new Error("Penyimpanan evidence belum tersambung ke Database.");
   const ext = extOf(fileName);
   let res: Response;
   try {
@@ -101,15 +101,15 @@ export async function uploadToDrive(fileName: string, bytes: Uint8Array): Promis
       signal: AbortSignal.timeout(90_000),
     });
   } catch {
-    throw new Error("Google Drive tidak merespons.");
+    throw new Error("Database tidak merespons.");
   }
-  if (!res.ok) throw new Error(`Google Drive menolak unggahan (${res.status}).`);
+  if (!res.ok) throw new Error(`Database menolak unggahan (${res.status}).`);
   let out: { ok?: boolean; url?: string; name?: string; error?: string };
   try {
     out = await res.json();
   } catch {
-    throw new Error("Balasan Google Drive tidak dikenali.");
+    throw new Error("Balasan Database tidak dikenali.");
   }
-  if (!out.ok || !out.url || !/^https:\/\/(drive|docs)\.google\.com\//.test(out.url)) throw new Error(out.error || "Unggahan ke Google Drive gagal.");
+  if (!out.ok || !out.url || !/^https:\/\/(drive|docs)\.google\.com\//.test(out.url)) throw new Error(out.error || "Unggahan ke Database gagal.");
   return { url: out.url, name: out.name ?? fileName };
 }

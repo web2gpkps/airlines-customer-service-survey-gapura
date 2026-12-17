@@ -142,7 +142,7 @@ export function Profile({
             </div>
           </li>
         ))}
-        {rows.length === 0 && <li className="text-sm text-muted">Kolom ini kosong di sheet.</li>}
+        {rows.length === 0 && <li className="text-sm text-muted">Kolom ini kosong di Database.</li>}
       </ul>
       {rows.length > 8 && (
         <button
@@ -299,7 +299,7 @@ export function Methodology({ label, sheet, overall }: { label?: string; sheet?:
           </ul>
           {sheet && (
             <p className="text-xs text-muted">
-              Data diambil langsung dari sheet <span className="font-mono">{sheet}</span> di Google Sheets.
+              Data diambil langsung dari Database (<span className="font-mono">{sheet}</span>).
             </p>
           )}
         </div>

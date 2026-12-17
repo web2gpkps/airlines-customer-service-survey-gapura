@@ -25,14 +25,14 @@ export function ExportDialog({
       open={open}
       onClose={onClose}
       title="Export data"
-      description="File dibuat dari data Google Sheets terbaru sesuai pilihan di bawah."
+      description="File dibuat dari data Database terbaru sesuai pilihan di bawah."
       footer={<ExportButtons scope={scope} base={exportBase} />}
     >
       <ScopePicker
         data={data}
         value={scope}
         onChange={setScope}
-        contentNote="Pilihan konten berlaku untuk PDF dan PDF Slide. Excel selalu berisi salinan sheet Tally dan rekap lengkapnya."
+        contentNote="Pilihan konten berlaku untuk PDF dan PDF Slide. Excel selalu berisi salinan data Tally dan rekap lengkapnya."
       />
     </Modal>
   );
@@ -62,7 +62,7 @@ export function ExportButtons({ scope, compact = false, base }: { scope: ReportS
         <FileSpreadsheet aria-hidden className="size-4 text-good" />
         <span>
           Excel
-          <span className="ml-1.5 font-normal text-muted">sheet Tally + rekap</span>
+          <span className="ml-1.5 font-normal text-muted">data Tally + rekap</span>
         </span>
       </a>
     </div>

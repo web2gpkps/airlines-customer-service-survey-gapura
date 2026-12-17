@@ -4,7 +4,7 @@ export default function Loading() {
       <div className="card p-8">
         <p className="eyebrow">Airline CSS Survey</p>
         <h1 className="mt-2 text-xl font-bold">Memuat data survei</h1>
-        <p className="mt-3 text-sm text-ink-2">Mengambil respons terbaru dari Google Sheets.</p>
+        <p className="mt-3 text-sm text-ink-2">Mengambil respons terbaru dari Database.</p>
       </div>
     </main>
   );

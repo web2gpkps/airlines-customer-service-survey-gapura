@@ -104,7 +104,7 @@ export function buildPdf(data: ServerDashboardData, scope: ReportScope): Buffer 
       color: INK2,
     });
   }
-  cur.y += text(`Data Google Sheets per ${formatDateTime(data.fetchedAt)}`, M, 9, { color: MUTED });
+  cur.y += text(`Data Database per ${formatDateTime(data.fetchedAt)}`, M, 9, { color: MUTED });
   cur.y += 6;
 
   const cardW = CONTENT_W;
@@ -198,7 +198,7 @@ export function buildPdf(data: ServerDashboardData, scope: ReportScope): Buffer 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.5);
     doc.setTextColor(...MUTED);
-    doc.text(t(`Data Google Sheets per ${formatDateTime(data.fetchedAt)}`), M, 297 - 9);
+    doc.text(t(`Data Database per ${formatDateTime(data.fetchedAt)}`), M, 297 - 9);
     doc.text(`Halaman ${p} dari ${pages}`, PAGE_W - M, 297 - 9, { align: "right" });
   }
 

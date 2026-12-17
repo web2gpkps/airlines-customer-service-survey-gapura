@@ -161,7 +161,7 @@ function NpsDetailDialog({ responses, onClose }: { responses: Response[]; onClos
           )}
           <p className="mt-3 text-xs text-muted">
             Nama stasiun dan maskapai dikelompokkan tanpa membedakan huruf besar/kecil. Baris &quot;Tidak diisi&quot; adalah
-            jawaban yang kolomnya kosong di sheet.
+            jawaban yang kolomnya kosong di Database.
           </p>
         </div>
       )}

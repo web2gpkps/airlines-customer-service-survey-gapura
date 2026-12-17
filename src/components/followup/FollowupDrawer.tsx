@@ -15,11 +15,12 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { getItemDetail, promoteResponse, updateFollowupItem, type ItemDetail } from "@/app/tindak-lanjut/actions";
+import type { PackageSummary } from "@/lib/followup/package-core";
+import { getItemDetail, promoteResponse, replyFollowupItem, updateFollowupItem, type ItemDetail } from "@/app/tindak-lanjut/actions";
+import { CABANG_REMARK_MAX } from "@/lib/followup/cabang";
 import {
   CLASSES,
   PRIORITIES,
-  STATUSES,
   CATEGORIES,
   canEdit,
   parseEvidence,
@@ -100,15 +101,24 @@ export function FollowupDrawer({
   role,
   onClose,
   onSaved,
+  onResult,
   onPromoted,
+  packages,
+  onGoPackage,
 }: {
+  packages: PackageSummary[];
+  onGoPackage: (focus: { code?: string; station?: string; category?: string }) => void;
   selection: Selection;
   role: Role;
   onClose: () => void;
   onSaved: (item: FollowupItem) => void;
+  /** Dipanggil setelah simpan berhasil; panel menutup sendiri dan induknya menampilkan keterangan berhasil. */
+  onResult: (text: string) => void;
   onPromoted: () => void;
 }) {
   const editable = canEdit(role);
+  /** Akses cabang: hanya menambah remarks (tidak menimpa tindakan lama), status On Progress/Closed, dan evidence. Tanpa identitas penumpang. */
+  const isCabang = role === "cabang";
   const isItem = selection.kind === "item";
   const item = isItem ? selection.item : null;
   const responseId = selection.item.responseId;
@@ -116,6 +126,7 @@ export function FollowupDrawer({
 
   const [detail, setDetail] = useState<ItemDetail | null | "loading">("loading");
   const [draft, setDraft] = useState<Draft | null>(item ? draftOf(item) : null);
+  const [remark, setRemark] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [promoteClass, setPromoteClass] = useState<string>("Saran Perbaikan");
@@ -172,7 +183,11 @@ export function FollowupDrawer({
 
   const dirty = item && draft ? JSON.stringify(draft) !== baseline : false;
   const busy = phase !== "idle" || pending;
-  const canSave = (dirty || staged.length > 0) && !busy;
+  /* Status yang boleh dipilih di formulir: hanya On Progress dan Closed. Status lain (mis. Dalam pemantauan) tampil kosong sampai dipilih. */
+  const statusChoice: "" | Status = draft && (draft.status === "Dalam proses" || draft.status === "Selesai") ? draft.status : "";
+  const actionFilled = isCabang ? Boolean(remark.trim()) : Boolean(draft?.action.trim());
+  const formReady = actionFilled && statusChoice !== "";
+  const canSave = (dirty || staged.length > 0 || isCabang) && formReady && !busy;
 
   /* ── evidence: pilih berkas ── */
   const pickFiles = (files: FileList | null, group: EvidenceGroup) => {
@@ -246,16 +261,20 @@ export function FollowupDrawer({
       return;
     }
     setStaged([]);
-    setPopup({
-      kind: "ok",
-      title: uploadedCount && tindakLanjutSaved ? "Tindak Lanjut & Evidence tersimpan" : uploadedCount ? "Evidence tersimpan" : "Tindak Lanjut tersimpan",
-      text: uploadedCount ? "Perubahan sudah masuk ke Google Sheet dan berkas evidence sudah tersimpan di Google Drive." : "Perubahan sudah masuk ke Google Sheet.",
-    });
-    getItemDetail(responseId, itemId).then(setDetail);
+    onResult(
+      `Berhasil: ${uploadedCount && tindakLanjutSaved ? "tindak lanjut dan evidence" : uploadedCount ? "evidence" : "tindak lanjut"} ${itemRef.current?.id ?? ""} tersimpan. ${
+        uploadedCount ? "Perubahan masuk ke Database dan berkas evidence tersimpan di Database." : "Perubahan sudah masuk ke Database."
+      }`,
+    );
+    onClose();
   };
 
   const save = () => {
     if (!item || !draft) return;
+    if (!formReady) {
+      setMessage(!actionFilled ? (isCabang ? "Isi remarks dulu." : "Isi tindakan yang dilakukan dulu.") : "Pilih status dulu (On Progress atau Closed).");
+      return;
+    }
     if (staged.some((s) => !s.title.trim())) {
       setEvidenceOpen(true);
       setMessage("Isi judul evidence untuk setiap berkas sebelum menyimpan.");
@@ -268,20 +287,21 @@ export function FollowupDrawer({
 
     start(async () => {
       let tindakLanjutSaved = false;
-      if (Object.keys(patch).length) {
+      if (isCabang || Object.keys(patch).length) {
         setPhase("saving");
-        const res = await updateFollowupItem(item.id, patch, item.updatedAt);
+        const res = isCabang ? await replyFollowupItem(item.id, { remarks: remark, status: statusChoice }) : await updateFollowupItem(item.id, patch, item.updatedAt);
         if (!res.ok) {
           if (res.item) {
             onSaved(res.item);
             setDraft(draftOf(res.item));
             lastBaseline.current = JSON.stringify(draftOf(res.item));
           }
-          setMessage(res.error);
+          setMessage(`Gagal menyimpan: ${res.error}`);
           setPhase("idle");
           return;
         }
         tindakLanjutSaved = true;
+        if (isCabang) setRemark("");
         onSaved(res.item);
         setDraft(draftOf(res.item));
         lastBaseline.current = JSON.stringify(draftOf(res.item));
@@ -355,18 +375,63 @@ export function FollowupDrawer({
             </button>
           </div>
 
-          {isItem && item && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-card px-3 py-2.5">
-              <span className="text-sm font-semibold text-ink">Laporan case ini</span>
-              <span className="flex gap-2">
-                <a href={`/api/tindak-lanjut/case/${item.id}/pdf`} title="Laporan final case ini" className="inline-flex min-h-8 items-center gap-1 rounded-md border border-line-strong bg-card px-2 text-xs font-semibold text-ink hover:border-ink-2">
-                  <FileDown aria-hidden className="size-3.5" /> PDF
-                </a>
-                <a href={`/api/tindak-lanjut/case/${item.id}/word`} title="Form tindak lanjut case ini" className="inline-flex min-h-8 items-center gap-1 rounded-md border border-line-strong bg-card px-2 text-xs font-semibold text-ink hover:border-ink-2">
-                  <FileDown aria-hidden className="size-3.5" /> Word
-                </a>
-              </span>
-            </div>
+          {isItem && item && !isCabang && (
+            <section className="mt-3 rounded-lg border border-line bg-card px-3 py-3" aria-label="Tindak lanjut cabang">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-ink">Tindak Lanjut Cabang {item.station}</h3>
+                <span className="flex gap-2">
+                  <a href={`/api/tindak-lanjut/case/${item.id}/pdf`} title="Laporan final case ini" className="inline-flex min-h-8 items-center gap-1 rounded-md border border-line-strong bg-card px-2 text-xs font-semibold text-ink hover:border-ink-2">
+                    <FileDown aria-hidden className="size-3.5" /> PDF
+                  </a>
+                  <a href={`/api/tindak-lanjut/case/${item.id}/word`} title="Form tindak lanjut case ini" className="inline-flex min-h-8 items-center gap-1 rounded-md border border-line-strong bg-card px-2 text-xs font-semibold text-ink hover:border-ink-2">
+                    <FileDown aria-hidden className="size-3.5" /> Word
+                  </a>
+                </span>
+              </div>
+              {(() => {
+                const mine = packages.filter((p) => p.ids.includes(item.id));
+                if (mine.length === 0)
+                  return (
+                    <>
+                      <p className="mt-1 text-sm text-muted">Case ini belum masuk paket laporan cabang.</p>
+                      <button
+                        type="button"
+                        onClick={() => onGoPackage({ station: item.station, category: item.category })}
+                        className="mt-2 inline-flex min-h-9 items-center rounded-lg border border-line-strong bg-sunken px-3 text-xs font-semibold text-ink hover:border-ink-2"
+                      >
+                        Buat paket untuk {item.station} / {item.category}
+                      </button>
+                    </>
+                  );
+                return (
+                  <ul className="mt-2 space-y-2">
+                    {mine.map((p) => (
+                      <li key={p.code} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <span className="min-w-0">
+                          <span className="font-mono text-xs font-semibold text-ink">{p.code}</span>
+                          <span className="block text-xs text-muted">
+                            {p.category} · survei {p.from} sampai {p.to} · dibuat {p.createdAt.slice(0, 10)}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onGoPackage({ code: p.code })}
+                          className="inline-flex min-h-9 items-center rounded-lg bg-ink px-3 text-xs font-semibold text-white hover:bg-ink-2"
+                        >
+                          Buka paket
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                );
+              })()}
+              {(item.pic || item.action) && (
+                <p className="mt-2 border-t border-line pt-2 text-xs text-ink-2">
+                  {item.pic && <span>PIC: <span className="font-semibold">{item.pic}</span>. </span>}
+                  {item.action && <span>Tindakan: {item.action}</span>}
+                </p>
+              )}
+            </section>
           )}
 
           {isItem && draft && item && editable && (
@@ -396,7 +461,7 @@ export function FollowupDrawer({
                 </Field>
               </div>
               <p className="mt-2 text-xs text-muted">
-                Dipakai bila sistem salah membaca. Perubahan disimpan bersama tombol Simpan perubahan di bagian bawah.
+                Dipakai bila sistem salah membaca. Perubahan disimpan bersama tombol Submit di bagian bawah.
                 {item.systemClass && item.systemClass !== draft.klass ? ` Bacaan awal sistem: ${item.systemClass}.` : ""}
               </p>
             </details>
@@ -424,17 +489,20 @@ export function FollowupDrawer({
             {d && !r && (
               <p className="mt-3 text-sm text-muted">
                 Jawaban survei asli tidak ditemukan{item && !item.responseId ? " karena baris ini belum terpetakan ke responden" : ""}. Ringkasan di atas
-                tetap tersimpan di sheet.
+                tetap tersimpan di Database.
                 {item?.quote && <span className="mt-2 block whitespace-pre-line text-ink">{item.quote}</span>}
               </p>
             )}
             {r && (
               <div className="mt-3 space-y-4">
                 <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+                  {!isCabang && (
                   <div>
                     <dt className="text-xs text-muted">Nama</dt>
                     <dd className="font-semibold text-ink">{r.name || "-"}</dd>
                   </div>
+                  )}
+                  {!isCabang && (
                   <div>
                     <dt className="text-xs text-muted">No. HP</dt>
                     <dd className="font-semibold text-ink">
@@ -448,6 +516,7 @@ export function FollowupDrawer({
                       )}
                     </dd>
                   </div>
+                  )}
                   <div>
                     <dt className="text-xs text-muted">Masuk pada</dt>
                     <dd className="text-ink">{r.submittedAt || "-"}</dd>
@@ -520,7 +589,7 @@ export function FollowupDrawer({
           {isItem && draft && item && (
             <section aria-label="Tindak lanjut" className="card relative p-5">
               <div className="flex items-baseline justify-between gap-3">
-                <p className="eyebrow">Tindak lanjut management</p>
+                <p className="eyebrow">{isCabang ? "Tindak lanjut" : "Tindak lanjut management"}</p>
                 {days !== null && !isClosed(item.status) && (
                   <span className={`text-xs font-semibold ${days < 0 ? "text-crit" : days <= 3 ? "text-warn" : "text-muted"}`}>
                     {days < 0 ? `Terlambat ${-days} hari` : days === 0 ? "Jatuh tempo hari ini" : `${days} hari lagi`}
@@ -528,50 +597,66 @@ export function FollowupDrawer({
                 )}
               </div>
 
-              {editable ? (
+              {editable || (isCabang && !isClosed(item.status)) ? (
                 <div className="mt-3 space-y-4">
-                  <div role="radiogroup" aria-label="Status" className="grid grid-cols-2 gap-2">
-                    {STATUSES.map((s) => (
-                      <button
-                        key={s}
-                        role="radio"
-                        aria-checked={draft.status === s}
-                        onClick={() => set("status", s)}
-                        className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 text-left text-sm font-semibold transition-colors ${
-                          draft.status === s ? "border-brand bg-brand-wash text-ink" : "border-line-strong bg-card text-ink-2 hover:border-ink-2"
-                        }`}
-                      >
-                        <span className={`size-2.5 shrink-0 rounded-full ${STATUS_TONE[s].dot}`} aria-hidden />
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-
-                  <Field label="PIC" hint="Siapa yang bertanggung jawab menindaklanjuti.">
-                    <input value={draft.pic} onChange={(e) => set("pic", e.target.value)} maxLength={80} className={FIELD} />
-                  </Field>
-                  <Field label="Tindakan yang dilakukan">
-                    <textarea
-                      value={draft.action}
-                      onChange={(e) => set("action", e.target.value)}
-                      maxLength={2000}
-                      rows={4}
-                      className={`${FIELD} resize-y py-2 leading-relaxed`}
-                      placeholder="Tulis langkah yang sudah atau akan dilakukan"
-                    />
-                  </Field>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Field label="Target selesai" hint="Kosongkan untuk memakai target bawaan (3 hari Tinggi, 14 hari lainnya).">
-                      <input type="date" value={draft.target} onChange={(e) => set("target", e.target.value)} className={FIELD} />
-                    </Field>
-                    <Field label="Tanggal selesai">
-                      <input type="date" value={draft.done} onChange={(e) => set("done", e.target.value)} className={FIELD} />
-                    </Field>
-                  </div>
-                  <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm text-ink">
-                    <input type="checkbox" checked={draft.contacted} onChange={(e) => set("contacted", e.target.checked)} className="size-4 accent-[var(--color-brand)]" />
-                    {who} sudah dihubungi
-                  </label>
+                  {isCabang ? (
+                    <>
+                      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+                        <div>
+                          <dt className="text-xs text-muted">Status saat ini</dt>
+                          <dd className="flex items-center gap-2 font-semibold text-ink">
+                            <span className={`size-2.5 rounded-full ${STATUS_TONE[item.status].dot}`} aria-hidden />
+                            {item.status}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted">PIC</dt>
+                          <dd className="text-ink">{item.pic || "-"}</dd>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <dt className="text-xs text-muted">Tindakan tercatat</dt>
+                          <dd className="whitespace-pre-line text-ink">{item.action || "Belum ada tindakan tercatat."}</dd>
+                        </div>
+                      </dl>
+                      <Field label="Tambah remarks" hint="Ditambahkan di bawah tindakan yang sudah tercatat; isi lama tidak berubah.">
+                        <textarea
+                          value={remark}
+                          onChange={(e) => {
+                            setMessage(null);
+                            setRemark(e.target.value);
+                          }}
+                          maxLength={CABANG_REMARK_MAX}
+                          rows={4}
+                          className={`${FIELD} resize-y py-2 leading-relaxed`}
+                          placeholder="Tulis langkah yang sudah atau akan dilakukan"
+                        />
+                      </Field>
+                    </>
+                  ) : (
+                    <>
+                      <Field label="PIC" hint="Siapa yang bertanggung jawab menindaklanjuti.">
+                        <input value={draft.pic} onChange={(e) => set("pic", e.target.value)} maxLength={80} className={FIELD} />
+                      </Field>
+                      <Field label="Tindakan yang dilakukan">
+                        <textarea
+                          value={draft.action}
+                          onChange={(e) => set("action", e.target.value)}
+                          maxLength={2000}
+                          rows={4}
+                          className={`${FIELD} resize-y py-2 leading-relaxed`}
+                          placeholder="Tulis langkah yang sudah atau akan dilakukan"
+                        />
+                      </Field>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <Field label="Target selesai" hint="Kosongkan untuk memakai target bawaan (3 hari Tinggi, 14 hari lainnya).">
+                          <input type="date" value={draft.target} onChange={(e) => set("target", e.target.value)} className={FIELD} />
+                        </Field>
+                        <Field label="Tanggal selesai">
+                          <input type="date" value={draft.done} onChange={(e) => set("done", e.target.value)} className={FIELD} />
+                        </Field>
+                      </div>
+                    </>
+                  )}
 
                   <details
                     open={evidenceOpen}
@@ -617,7 +702,7 @@ export function FollowupDrawer({
                         })}
                       </div>
                       <p className="text-xs text-muted">
-                        Maksimal {EVIDENCE_MAX_FILES} berkas, masing-masing sampai {formatBytes(EVIDENCE_MAX_BYTES)}. Nama berkas di Drive otomatis
+                        Maksimal {EVIDENCE_MAX_FILES} berkas, masing-masing sampai {formatBytes(EVIDENCE_MAX_BYTES)}. Nama berkas di Database otomatis
                         berbentuk ID, tanggal, bandara, lalu judul yang Anda ketik.
                       </p>
 
@@ -661,6 +746,14 @@ export function FollowupDrawer({
                     </div>
                   </details>
 
+                  <Field label="Update status (wajib dipilih)">
+                    <select value={statusChoice} onChange={(e) => e.target.value && set("status", e.target.value as Status)} className="select sm:max-w-xs">
+                      <option value="">Pilih status…</option>
+                      <option value="Dalam proses">On Progress</option>
+                      <option value="Selesai">Closed</option>
+                    </select>
+                  </Field>
+
                   <div className="flex flex-wrap items-center gap-3">
                     <button
                       onClick={save}
@@ -668,13 +761,14 @@ export function FollowupDrawer({
                       className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-deep disabled:opacity-50"
                     >
                       {busy && <LoaderCircle aria-hidden className="size-4 animate-spin" />}
-                      {phase === "uploading" ? "Mengunggah evidence…" : busy ? "Menyimpan…" : "Simpan perubahan"}
+                      {phase === "uploading" ? "Mengunggah evidence…" : busy ? "Menyimpan…" : "Submit"}
                     </button>
                     {dirty && !busy && (
                       <button onClick={() => item && setDraft(draftOf(item))} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-ink-2 hover:bg-sunken">
                         Batalkan
                       </button>
                     )}
+                    {!formReady && !message && <span className="text-xs text-muted">{!actionFilled && statusChoice === "" ? (isCabang ? "Isi remarks dan pilih status dulu." : "Isi tindakan dan pilih status dulu.") : !actionFilled ? (isCabang ? "Isi remarks dulu." : "Isi tindakan dulu.") : "Pilih status dulu (On Progress atau Closed)."}</span>}
                     {message && (
                       <p role="alert" className="flex items-center gap-1.5 text-sm font-semibold text-crit">
                         <TriangleAlert aria-hidden className="size-4" />
@@ -731,7 +825,7 @@ export function FollowupDrawer({
                 <div className="absolute inset-0 z-10 grid place-items-center rounded-[14px] bg-card/85 backdrop-blur-[1px]" role="status" aria-live="polite">
                   <div className="flex flex-col items-center gap-3 text-center">
                     <LoaderCircle aria-hidden className="size-9 animate-spin text-brand" />
-                    <p className="text-sm font-semibold text-ink">Mengunggah evidence ke Google Drive…</p>
+                    <p className="text-sm font-semibold text-ink">Mengunggah evidence ke Database…</p>
                     <p className="max-w-60 text-xs text-muted">Mohon tunggu sampai selesai. Jangan menutup panel ini.</p>
                   </div>
                 </div>

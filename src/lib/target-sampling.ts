@@ -97,7 +97,7 @@ async function loadTargetSheet(): Promise<Parsed> {
   const { base, headers } = await getSheetsAccess();
   const get = async (render: "FORMATTED_VALUE" | "FORMULA") => {
     const res = await fetch(`${base}/values/${encodeURIComponent(`'${TARGET_SHEET}'`)}?valueRenderOption=${render}`, { headers, cache: "no-store" });
-    if (!res.ok) throw new Error(`Google Sheets API ${res.status}`);
+    if (!res.ok) throw new Error(`Database API ${res.status}`);
     return (((await res.json()) as { values?: string[][] }).values ?? []).map((r) => r.map((c) => String(c ?? "")));
   };
   const [values, formulas] = await Promise.all([get("FORMATTED_VALUE"), get("FORMULA")]);
@@ -139,6 +139,6 @@ export async function getTargetData(responses: Response[]): Promise<TargetData> 
     return { blocks: parsed.blocks, outside, totalResponses: responses.length, outsideTotal: outside.reduce((a, g) => a + g.count, 0) };
   } catch (err) {
     console.error("Gagal memuat sheet Target Sampling:", err);
-    return { blocks: [], outside: [], totalResponses: responses.length, outsideTotal: 0, error: "Sheet Target Sampling belum bisa dimuat." };
+    return { blocks: [], outside: [], totalResponses: responses.length, outsideTotal: 0, error: "Data Target Sampling belum bisa dimuat." };
   }
 }

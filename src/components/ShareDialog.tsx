@@ -83,7 +83,7 @@ export function ShareDialog({
       open={open}
       onClose={onClose}
       title="Bagikan laporan"
-      description="Pilih data yang mau dibagikan. Penerima membuka halaman laporan yang hanya bisa dibaca, dan angkanya ikut berubah saat Google Sheets diperbarui."
+      description="Pilih data yang mau dibagikan. Penerima membuka halaman laporan yang hanya bisa dibaca, dan angkanya ikut berubah saat Database diperbarui."
       footer={
         <div className="grid gap-3">
           <div className="flex gap-2">

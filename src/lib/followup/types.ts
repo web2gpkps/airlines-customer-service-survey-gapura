@@ -62,9 +62,12 @@ export function parseEvidence(cell: string): EvidenceEntry[] {
     });
 }
 
-export type Role = "admin" | "manager" | "viewer";
-export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", manager: "Management", viewer: "Lihat saja" };
+/** "cabang" = pemegang link akses cabang: hanya menambah remarks, status On Progress/Closed, dan evidence (tanpa data penumpang). */
+export type Role = "admin" | "manager" | "viewer" | "cabang";
+export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", manager: "Management", viewer: "Lihat saja", cabang: "Cabang" };
 export const canEdit = (role: Role | null): role is "admin" | "manager" => role === "admin" || role === "manager";
+/** Boleh membalas (remarks + evidence): Management/Admin dan Cabang. */
+export const canReply = (role: Role | null): role is "admin" | "manager" | "cabang" => canEdit(role) || role === "cabang";
 
 /** ID baris tracker = awalan + Submission ID survei, sehingga setiap baris selalu tertaut ke respons aslinya. */
 export const ID_PREFIX = "AIR-";

@@ -1,8 +1,10 @@
 import { actorLabel, getRole } from "@/lib/followup/auth";
+import { cabangWriteBlocked } from "@/lib/followup/cabang";
+import { clientIp } from "@/lib/guess-limit";
 import { signatureOk, uploadToDrive, validateFile } from "@/lib/followup/evidence";
 import { EVIDENCE_MAX_BYTES, EVIDENCE_MAX_FILES, EVIDENCE_TITLE_MAX, evidenceFileName, extOf } from "@/lib/followup/evidence-shared";
 import { ConflictError, ValidationError, addEvidence, readTracker } from "@/lib/followup/tracker";
-import { ID_PATTERN, canEdit, type EvidenceEntry } from "@/lib/followup/types";
+import { ID_PATTERN, canReply, type EvidenceEntry } from "@/lib/followup/types";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -16,12 +18,13 @@ interface FileResult {
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 /**
- * Unggah evidence satu item. Hanya admin dan management. Setiap berkas dikirim ke Google Drive, lalu tautannya ditambahkan
+ * Unggah evidence satu item. Admin, management, dan akses cabang. Setiap berkas dikirim ke Google Drive, lalu tautannya ditambahkan
  * ke kolom Link Evidence di sheet. Berkas yang gagal dilaporkan satu per satu supaya bisa diunggah ulang tanpa mengulang yang berhasil.
  */
 export async function POST(request: Request) {
   const role = await getRole();
-  if (!canEdit(role)) return json({ error: "Tidak berwenang mengunggah evidence." }, 403);
+  if (!canReply(role)) return json({ error: "Tidak berwenang mengunggah evidence." }, 403);
+  if (role === "cabang" && cabangWriteBlocked(clientIp(request.headers))) return json({ error: "Terlalu banyak unggahan dalam waktu singkat. Coba lagi dalam beberapa menit." }, 429);
 
   // Perlindungan CSRF: permintaan harus berasal dari halaman yang sama.
   const origin = request.headers.get("origin");
@@ -93,7 +96,7 @@ export async function POST(request: Request) {
       saved = await addEvidence(id, done, await actorLabel(role));
     } catch (err) {
       console.error("Gagal mencatat evidence ke sheet:", err);
-      const message = err instanceof ConflictError || err instanceof ValidationError ? err.message : "Gagal mencatat tautan evidence ke Google Sheet.";
+      const message = err instanceof ConflictError || err instanceof ValidationError ? err.message : "Gagal mencatat tautan evidence ke Database.";
       // Berkas sudah ada di Drive tetapi tautannya belum tercatat: semua dilaporkan gagal agar pengguna mengulang.
       return json({ ok: false, results: results.map((r) => (r.ok ? { ...r, ok: false, error: message } : r)) });
     }

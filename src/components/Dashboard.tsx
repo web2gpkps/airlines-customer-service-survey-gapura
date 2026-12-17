@@ -6,6 +6,7 @@ import { useCallback, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, ListChecks, LogOut, Presentation, RefreshCw, RotateCcw, Share2, Users } from "lucide-react";
 import { logout, refreshData } from "@/app/actions";
+import { masukTindakLanjut } from "@/app/cabang/[kode]/actions";
 import { ALL_CONTENT, EMPTY_FILTERS, KPI_OPTIONS, applyFilters, hasFilters, type Filters, type ReportScope } from "@/lib/filters";
 import { buildSegmentReport } from "@/lib/report";
 import { categorize, computeSurvey, formatIndex } from "@/lib/scoring";
@@ -66,7 +67,8 @@ export function Dashboard({ data, variant = "main", targets, branchCode, shareOr
 
   return (
     <div className="min-h-dvh">
-      <header className="runway border-b border-line">
+      <div className="bg-page lg:sticky lg:top-0 lg:z-30">
+      <header className="border-b border-line">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-4 px-4 pt-5 pb-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-4 sm:gap-5">
             <Image src="/logo-gapura.webp" alt="Gapura Airport Services" width={1052} height={569} priority className="h-10 w-auto shrink-0 sm:h-12" />
@@ -84,6 +86,7 @@ export function Dashboard({ data, variant = "main", targets, branchCode, shareOr
             </button>}
             <button onClick={startPresenting} aria-label="Mulai mode presentasi" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong bg-card px-3 text-sm font-semibold text-ink transition-colors hover:border-ink-2"><Presentation aria-hidden className="size-4" /> <span className="hidden sm:inline">Presentasi</span></button>
             <button onClick={() => setDialog("export")} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong bg-card px-3 text-sm font-semibold text-ink transition-colors hover:border-ink-2"><Download aria-hidden className="size-4" /> Export</button>
+            {variant === "cabang" && branchCode && <form action={masukTindakLanjut.bind(null, branchCode)}><button className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-crit px-3.5 text-sm font-semibold text-white transition-colors hover:bg-crit/85"><ListChecks aria-hidden className="size-4" /> Tindak Lanjut</button></form>}
             {variant === "main" && <button onClick={() => setDialog("share")} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition-colors hover:bg-brand-deep"><Share2 aria-hidden className="size-4" /> Bagikan</button>}
             {variant === "main" && <Link href="/akses-cabang" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-brand bg-card px-3.5 text-sm font-semibold text-brand transition-colors hover:bg-brand-wash"><Users aria-hidden className="size-4" /> Share Akses Cabang</Link>}
             {variant === "main" && <Link href="/tindak-lanjut" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-crit px-3.5 text-sm font-semibold text-white transition-colors hover:bg-crit/85"><ListChecks aria-hidden className="size-4" /> Tindak Lanjut</Link>}
@@ -116,7 +119,7 @@ export function Dashboard({ data, variant = "main", targets, branchCode, shareOr
         </div>
       </header>
 
-      <div className="border-b border-line bg-card">
+      <div className="border-b border-line">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-end gap-3 px-4 py-4 sm:px-6 lg:px-8">
           {options.months.length > 0 && <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="Periode" values={filters.month} onChange={(v) => setFilter("month", v)} allLabel="Semua periode" options={options.months.map((m) => ({ value: m, label: formatMonth(m) }))} />}
           {options.airports.length > 0 && <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="Stasiun Bandara" values={filters.airport} onChange={(v) => setFilter("airport", v)} allLabel="Semua stasiun" options={options.airports.map((v) => ({ value: v, label: v }))} />}
@@ -129,6 +132,7 @@ export function Dashboard({ data, variant = "main", targets, branchCode, shareOr
             {hasFilters(filters) && <button onClick={() => setFilters(EMPTY_FILTERS)} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold text-brand hover:bg-brand-wash"><RotateCcw aria-hidden className="size-3.5" /> Hapus filter</button>}
           </div>
         </div>
+      </div>
       </div>
 
       <main className="mx-auto max-w-[1320px] px-4 pt-6 pb-16 sm:px-6 lg:px-8">

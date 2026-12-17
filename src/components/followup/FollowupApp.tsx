@@ -3,8 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ArrowLeft, ChevronDown, FileDown, LogOut, RefreshCw, RotateCcw, Search } from "lucide-react";
+import { ArrowLeft, ChevronDown, FileDown, FileSpreadsheet, LogOut, RefreshCw, RotateCcw, Search } from "lucide-react";
 import { logoutFollowup, syncNow } from "@/app/tindak-lanjut/actions";
+import { createCollectiveAction } from "@/app/tindak-lanjut/paket-actions";
 import {
   ALL_CLASSES,
   CATEGORIES,
@@ -19,7 +20,9 @@ import {
 } from "@/lib/followup/types";
 import type { FollowupView } from "@/lib/followup/view";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { ExportDialog, type ExportFilters } from "./ExportDialog";
 import { FollowupDrawer, type Selection } from "./FollowupDrawer";
+import { PackagesPanel } from "./PackagesPanel";
 import { MultiSelect } from "../MultiSelect";
 import { Segmented } from "../ui";
 import {
@@ -37,7 +40,7 @@ import {
 const POLL_MS = 60_000;
 const PAGE = 50;
 
-type Mode = "perlu" | "apresiasi";
+type Mode = "perlu" | "apresiasi" | "cabang";
 type Quick = "terlambat" | "belum" | "dekat";
 
 interface Filters {
@@ -52,8 +55,9 @@ interface Filters {
 const EMPTY: Filters = { status: [], priority: [], klass: [], category: [], station: [], q: "", quick: null };
 const hasFilters = (f: Filters) => f.q.trim() !== "" || f.quick !== null || [f.status, f.priority, f.klass, f.category, f.station].some((a) => a.length);
 
-export function FollowupApp({ initial, role }: { initial: FollowupView; role: Role }) {
+export function FollowupApp({ initial, role, backHref = "/" }: { initial: FollowupView; role: Role; backHref?: string }) {
   const editable = canEdit(role);
+  const isCabang = role === "cabang";
   const [view, setView] = useState(initial);
   const etag = useRef(`"${initial.version}"`);
   const [mode, setMode] = useState<Mode>("perlu");
@@ -61,7 +65,21 @@ export function FollowupApp({ initial, role }: { initial: FollowupView; role: Ro
   const [sort, setSort] = useState<"urgensi" | "terbaru">("urgensi");
   const [limit, setLimit] = useState(PAGE);
   const [selection, setSelection] = useState<Selection | null>(null);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+  const [pkgFocus, setPkgFocus] = useState<{ code?: string; station?: string; category?: string } | null>(null);
+  useEffect(() => {
+    if (!savedNote) return;
+    const t = setTimeout(() => setSavedNote(null), 9000);
+    return () => clearTimeout(t);
+  }, [savedNote]);
   const [syncing, startSync] = useTransition();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  /* Tindak lanjut feedback kolektif: case yang dicentang di daftar (hanya Management/Admin). */
+  const [picked, setPicked] = useState<string[]>([]);
+  const [pickWarn, setPickWarn] = useState<{ text: string; n: number } | null>(null);
+  const [collecting, startCollect] = useTransition();
   const [syncMsg, setSyncMsg] = useState("");
   const [today, setToday] = useState(todayWib());
 
@@ -114,8 +132,16 @@ export function FollowupApp({ initial, role }: { initial: FollowupView; role: Ro
   const options = useMemo(
     () => ({
       stations: [...new Set(items.map((i) => i.station))].filter(Boolean).sort(),
+      airlines: [...new Set(items.map((i) => i.airline))].filter(Boolean).sort(),
     }),
     [items],
+  );
+
+  const searchText = useCallback((i: FollowupItem) => `${i.id} ${i.station} ${i.summary} ${i.quote} ${i.pic} ${i.action} ${i.airline} ${i.flight} ${i.route} ${i.category}`, []);
+  /** Filter layar → pilihan awal dialog Export Excel. */
+  const screenExport = useMemo<ExportFilters>(
+    () => ({ status: filters.status, priority: filters.priority, klass: filters.klass, category: filters.category, station: filters.station, extra: [], from: "", to: "", quick: filters.quick ?? "", q: filters.q }),
+    [filters],
   );
 
   const matches = useCallback(
@@ -155,6 +181,72 @@ export function FollowupApp({ initial, role }: { initial: FollowupView; role: Ro
     }),
     [items, today],
   );
+
+  /** Export Excel: mengirim ID case yang dipilih di dialog (bawaan: sesuai filter layar); isinya disusun server. */
+  const exportExcel = async (ids: string[]) => {
+    if (exporting || ids.length === 0) return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      const res = await fetch("/api/tindak-lanjut/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      if (!res.ok) throw new Error(res.status === 401 ? "Sesi berakhir, masuk lagi." : "Gagal membuat berkas Excel.");
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "Tindak-Lanjut.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setExportOpen(false);
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : "Gagal membuat berkas Excel.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const pickSet = useMemo(() => new Set(picked), [picked]);
+  /** Case terpilih yang masih ada dan belum selesai (daftar bisa berubah saat polling). */
+  const chosen = useMemo(() => items.filter((i) => pickSet.has(i.id) && !isClosed(i.status)), [items, pickSet]);
+  const chosenStation = chosen[0]?.station ?? "";
+
+  useEffect(() => {
+    if (!pickWarn) return;
+    const t = window.setTimeout(() => setPickWarn(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [pickWarn]);
+
+  const warn = (text: string) => setPickWarn((w) => ({ text, n: (w?.n ?? 0) + 1 }));
+  const togglePick = (i: FollowupItem) => {
+    if (pickSet.has(i.id)) {
+      setPicked((p) => p.filter((x) => x !== i.id));
+      return;
+    }
+    if (chosen.length > 0 && i.station !== chosenStation) {
+      warn(`Pilih cabang yang sama. Paket kolektif hanya untuk satu cabang (yang sedang dipilih: ${chosenStation}).`);
+      return;
+    }
+    setPickWarn(null);
+    setPicked((p) => [...p.filter((id) => chosen.some((c) => c.id === id)), i.id]);
+  };
+  const clearPicked = () => {
+    setPicked([]);
+    setPickWarn(null);
+  };
+  const collective = () =>
+    startCollect(async () => {
+      const res = await createCollectiveAction(chosen.map((i) => i.id));
+      if (!res.ok) return warn(res.error);
+      await refreshNow();
+      clearPicked();
+      setMode("cabang");
+      setPkgFocus({ code: res.code });
+    });
 
   const setF = <K extends keyof Filters>(k: K, v: Filters[K]) => {
     setFilters((p) => ({ ...p, [k]: v }));
@@ -197,7 +289,7 @@ export function FollowupApp({ initial, role }: { initial: FollowupView; role: Ro
               {view.syncError && (
                 <>
                   <br />
-                  <span className="font-semibold text-crit">Sinkron ke Sheet bermasalah</span>
+                  <span className="font-semibold text-crit">Sinkron ke Database bermasalah</span>
                 </>
               )}
               {view.syncDisabled && (
@@ -226,7 +318,7 @@ export function FollowupApp({ initial, role }: { initial: FollowupView; role: Ro
               </button>
             )}
             <Link
-              href="/"
+              href={backHref}
               aria-label="Kembali ke CSS Airline"
               className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line-strong bg-card px-3 text-sm font-semibold text-ink transition-colors hover:border-ink-2"
             >
@@ -374,7 +466,8 @@ export function FollowupApp({ initial, role }: { initial: FollowupView; role: Ro
             }}
             options={[
               { value: "perlu", label: `Perlu ditindaklanjuti (${total})` },
-              { value: "apresiasi", label: `Apresiasi (${appreciation.length})` },
+              ...(isCabang ? [] : [{ value: "apresiasi" as const, label: `Apresiasi (${appreciation.length})` }]),
+              { value: "cabang", label: "Tindak Lanjut Per Cabang", tone: "crit" },
             ]}
           />
           {mode === "perlu" && (
@@ -419,11 +512,72 @@ export function FollowupApp({ initial, role }: { initial: FollowupView; role: Ro
           </p>
         )}
 
-        {mode === "perlu" ? (
+        {mode === "cabang" ? (
+          <PackagesPanel items={items} packages={view.packages} editable={editable} cabang={isCabang} onChanged={refreshNow} onOpenItem={(item) => setSelection({ kind: "item", item })} focus={pkgFocus} onFocusDone={() => setPkgFocus(null)} />
+        ) : mode === "perlu" ? (
           <section aria-label="Daftar tindak lanjut" className="mt-4">
-            <p className="mb-2 text-sm text-muted" aria-live="polite">
-              <span className="num font-bold text-ink">{shown.length}</span> dari <span className="num">{total}</span> item
-            </p>
+            {editable && chosen.length > 0 && (
+              <div role="status" aria-live="polite" className="kedip-pudar mb-3 rounded-lg border px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm text-ink">
+                    <span className="font-extrabold tracking-tight text-crit">Tindak lanjut feedback kolektif</span>
+                    <span className="text-ink-2">
+                      {" "}
+                      · <span className="num font-bold">{chosen.length}</span> case dipilih · Cabang <span className="font-semibold">{chosenStation}</span>
+                    </span>
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button onClick={clearPicked} disabled={collecting} className="inline-flex min-h-10 items-center rounded-lg border border-line-strong bg-card px-3 text-sm font-semibold text-ink hover:border-ink-2 disabled:opacity-50">
+                      Batal pilihan
+                    </button>
+                    <button onClick={collective} disabled={collecting} className="inline-flex min-h-10 items-center rounded-lg bg-crit px-4 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50">
+                      {collecting ? "Membuat paket…" : "Tindak lanjut"}
+                    </button>
+                  </div>
+                </div>
+                {pickWarn && (
+                  <p key={pickWarn.n} role="alert" className="kedip-peringatan mt-2 rounded-md border px-3 py-2 text-sm font-semibold text-crit">
+                    {pickWarn.text}
+                  </p>
+                )}
+              </div>
+            )}
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted" aria-live="polite">
+                <span className="num font-bold text-ink">{shown.length}</span> dari <span className="num">{total}</span> item
+              </p>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => {
+                    setExportError(null);
+                    setExportOpen(true);
+                  }}
+                  disabled={items.length === 0}
+                  title="Pilih data lalu unduh sebagai Excel"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line-strong bg-card px-3 text-sm font-semibold text-ink transition-colors hover:border-ink-2 disabled:opacity-50"
+                >
+                  <FileSpreadsheet aria-hidden className="size-4" />
+                  Export Excel
+                </button>
+              </div>
+            </div>
+            {exportOpen && (
+              <ExportDialog
+                items={items}
+                today={today}
+                sort={sort}
+                initial={screenExport}
+                screen={screenExport}
+                classes={ALL_CLASSES}
+                categories={CATEGORIES}
+                extra={{ label: "Maskapai", allLabel: "Semua maskapai", options: options.airlines.map((s) => ({ value: s, label: s })), get: (i) => i.airline }}
+                searchText={searchText}
+                busy={exporting}
+                error={exportError}
+                onExport={exportExcel}
+                onClose={() => setExportOpen(false)}
+              />
+            )}
             {shown.length === 0 ? (
               <div className="card px-6 py-12 text-center">
                 <p className="text-base font-bold text-ink">{total === 0 ? "Belum ada item tindak lanjut" : "Tidak ada item yang cocok"}</p>
@@ -433,27 +587,30 @@ export function FollowupApp({ initial, role }: { initial: FollowupView; role: Ro
               </div>
             ) : (
               <ul className="card divide-y divide-line overflow-hidden">
-                <li className="hidden grid-cols-[1rem_6.5rem_4rem_minmax(0,1fr)_10.5rem_7rem_8.5rem_5.5rem] gap-x-4 bg-sunken px-4 py-2 text-xs font-semibold text-muted lg:grid" aria-hidden>
-                  <span />
+                <li className={`hidden grid-cols-[3rem_6.5rem_4rem_minmax(0,1fr)_10.5rem_7rem_8.5rem_5.5rem] gap-x-4 bg-sunken py-2 pr-4 text-xs font-semibold text-muted lg:grid ${editable ? "pl-11" : "pl-4"}`} aria-hidden>
+                  <span>No.</span>
                   <span>ID</span>
                   <span>Bandara</span>
                   <span>Ringkasan feedback</span>
                   <span>Status</span>
                   <span>PIC</span>
                   <span>Target</span>
-                  <span>Unduh</span>
+                  <span>{isCabang ? "" : "Unduh"}</span>
                 </li>
-                {shown.slice(0, limit).map((i) => {
+                {shown.slice(0, limit).map((i, n) => {
                   const late = isOverdue(i, today);
                   const days = i.target ? daysUntil(i.target, today) : null;
                   return (
                     <li key={i.id} className="relative">
                       <button
                         onClick={() => setSelection({ kind: "item", item: i })}
-                        className="grid w-full grid-cols-[1rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 px-4 py-3.5 text-left transition-colors hover:bg-sunken lg:grid-cols-[1rem_6.5rem_4rem_minmax(0,1fr)_10.5rem_7rem_8.5rem_5.5rem] lg:items-start lg:gap-x-4"
+                        className={`grid w-full grid-cols-[2rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 py-3.5 pr-4 text-left transition-colors hover:bg-sunken lg:grid-cols-[3rem_6.5rem_4rem_minmax(0,1fr)_10.5rem_7rem_8.5rem_5.5rem] lg:items-start lg:gap-x-4 ${editable ? "pl-11" : "pl-4"}`}
                       >
-                        <span className="row-span-6 mt-1 flex flex-col items-center lg:row-span-1" title={`Prioritas ${i.priority}`}>
-                          <span className={`h-5 w-1.5 rounded-full ${PRIORITY_TONE[i.priority]?.mark ?? "bg-line-strong"}`} aria-hidden />
+                        <span className="row-span-6 flex flex-col items-center gap-1 lg:row-span-1 lg:flex-row lg:gap-1.5" title={`Prioritas ${i.priority}`}>
+                          <span className="num min-w-[1.5ch] text-center font-mono text-[11px] font-semibold text-muted lg:min-w-[4ch] lg:text-right" aria-label={`Nomor ${n + 1}`}>
+                            {n + 1}
+                          </span>
+                          <span className={`h-5 w-1.5 shrink-0 rounded-full ${PRIORITY_TONE[i.priority]?.mark ?? "bg-line-strong"}`} aria-hidden />
                           <span className="sr-only">Prioritas {i.priority}</span>
                         </span>
                         <span className="font-mono text-[13px] font-semibold text-ink">
@@ -484,7 +641,22 @@ export function FollowupApp({ initial, role }: { initial: FollowupView; role: Ro
                           )}
                         </span>
                       </button>
-                      <span className="mt-2 flex gap-2 px-4 pb-3 lg:absolute lg:right-4 lg:top-3 lg:mt-0 lg:p-0">
+                      {editable && (
+                        <label
+                          className={`absolute top-2.5 left-2 z-10 grid size-9 place-items-center rounded-md ${isClosed(i.status) ? "cursor-not-allowed" : "cursor-pointer hover:bg-crit-wash"}`}
+                          title={isClosed(i.status) ? "Case sudah selesai, tidak bisa masuk paket" : "Centang untuk tindak lanjut feedback kolektif"}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={pickSet.has(i.id)}
+                            disabled={isClosed(i.status)}
+                            onChange={() => togglePick(i)}
+                            aria-label={`Pilih ${i.id} untuk tindak lanjut kolektif`}
+                            className="size-4 accent-[var(--color-crit-mark)] disabled:opacity-40"
+                          />
+                        </label>
+                      )}
+                      {!isCabang && <span className="mt-2 flex gap-2 px-4 pb-3 lg:absolute lg:right-4 lg:top-3 lg:mt-0 lg:p-0">
                         {(["pdf", "word"] as const).map((k) => (
                           <a
                             key={k}
@@ -496,7 +668,7 @@ export function FollowupApp({ initial, role }: { initial: FollowupView; role: Ro
                             <FileDown aria-hidden className="size-3" /> {k === "pdf" ? "PDF" : "Word"}
                           </a>
                         ))}
-                      </span>
+                      </span>}
                     </li>
                   );
                 })}
@@ -555,9 +727,18 @@ export function FollowupApp({ initial, role }: { initial: FollowupView; role: Ro
       <footer className="border-t border-line bg-card">
         <div className="mx-auto flex max-w-[1320px] flex-wrap justify-between gap-2 px-4 py-5 text-xs text-muted sm:px-6 lg:px-8">
           <span>PT Gapura Angkasa · Tindak lanjut feedback Airline CSS</span>
-          <span>Tersimpan di Google Sheet Tracking Follow Up Index CSS Airline</span>
+          <span>Tersimpan di Database Tracking Follow Up Index CSS Airline</span>
         </div>
       </footer>
+
+      {savedNote && (
+        <div role="status" className="fixed inset-x-0 top-4 z-[60] mx-auto flex w-[min(92vw,34rem)] items-start gap-3 rounded-xl border border-good/30 bg-good-wash px-4 py-3 text-sm font-semibold text-good shadow-lg">
+          <span className="min-w-0 flex-1">{savedNote}</span>
+          <button onClick={() => setSavedNote(null)} aria-label="Tutup keterangan" className="shrink-0 rounded-md px-1.5 text-base leading-none hover:bg-white/60">
+            ×
+          </button>
+        </div>
+      )}
 
       {selection && (
         <FollowupDrawer
@@ -566,6 +747,13 @@ export function FollowupApp({ initial, role }: { initial: FollowupView; role: Ro
           role={role}
           onClose={() => setSelection(null)}
           onSaved={applySaved}
+          onResult={setSavedNote}
+          packages={view.packages}
+          onGoPackage={(focus) => {
+            setSelection(null);
+            setMode("cabang");
+            setPkgFocus(focus);
+          }}
           onPromoted={() => {
             setSelection(null);
             setMode("perlu");

@@ -178,7 +178,7 @@ export function TargetSampling({ targets, selectedAirports }: { targets: TargetD
       <CardHeader
         eyebrow="Target sampling"
         title="Target responden penumpang per cabang"
-        description={`Sumber: sheet Target Sampling (dihitung dari seluruh respons, tidak terpengaruh filter periode, maskapai, rute, dan KPI). ${filtered ? "Menampilkan stasiun yang dipilih." : "Pilih Stasiun Bandara di atas untuk melihat satu atau beberapa cabang."}`}
+        description={`Sumber: data Target Sampling (dihitung dari seluruh respons, tidak terpengaruh filter periode, maskapai, rute, dan KPI). ${filtered ? "Menampilkan stasiun yang dipilih." : "Pilih Stasiun Bandara di atas untuk melihat satu atau beberapa cabang."}`}
       />
       <div className="grid grid-cols-2 gap-3 border-b border-line px-5 py-4 sm:grid-cols-4 sm:px-6">
         {[

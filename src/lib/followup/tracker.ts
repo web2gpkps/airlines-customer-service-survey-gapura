@@ -10,6 +10,7 @@
  */
 import { JWT } from "google-auth-library";
 import { getServiceAccount, getTrackerSheetId } from "../credentials";
+import { callSupabase, supabaseConfigured } from "./supabase-transport";
 import {
   ALL_CLASSES,
   CATEGORIES,
@@ -40,7 +41,28 @@ const MAX_ROWS = 5000;
 
 let jwt: JWT | null = null;
 
-async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+type Transport = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>;
+let transport: Transport | null = null;
+/** Hanya untuk uji: ganti jaringan dengan Google Sheets palsu di memori. Produksi tidak pernah memanggil ini. */
+export function __setSheetsTransport(t: Transport | null): void {
+  transport = t;
+}
+
+/**
+ * Panggilan penyimpanan tracker (dipakai juga oleh penyimpanan paket laporan). Bila SUPABASE_URL dan SUPABASE_SECRET_KEY
+ * terisi, data tracker hidup di Supabase (sumber utama) dan alamat bergaya Sheets API diterjemahkan oleh supabase-transport;
+ * Google Sheet hanya menjadi cermin (mirror.ts). Tanpa env itu, atau dengan TRACKER_BACKEND=google, langsung ke Google Sheets.
+ */
+export async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  if (transport) return transport<T>(path, init);
+  return supabaseConfigured() ? callSupabase<T>(path, init) : callGoogle<T>(path, init);
+}
+
+/** true bila data tracker hidup di Supabase (bukan langsung di Google Sheet). */
+export const usesSupabase = (): boolean => !transport && supabaseConfigured();
+
+/** Panggilan langsung ke Google Sheets API (dipakai cermin dan impor awal; tidak pernah lewat Supabase). */
+export async function callGoogle<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const account = getServiceAccount();
   jwt ??= new JWT({ email: account.client_email, key: account.private_key, scopes: [SCOPE] });
   const { token } = await jwt.getAccessToken();
@@ -59,9 +81,9 @@ async function call<T>(path: string, init?: { method?: string; body?: unknown })
     if (res.status !== 429 && res.status < 500) break;
     await new Promise((r) => setTimeout(r, 800 * 2 ** attempt));
   }
-  if (lastStatus === 403) throw new Error("Service account belum berstatus Editor di sheet tracker.");
+  if (lastStatus === 403) throw new Error("Service account belum berstatus Editor di Database tracker.");
   if (lastStatus === 404) throw new Error("Sheet tracker tidak ditemukan. Periksa TRACKER_SHEET_ID.");
-  throw new Error(`Google Sheets API ${lastStatus}`);
+  throw new Error(`Database API ${lastStatus}`);
 }
 
 /* ---------- konversi nilai ---------- */
@@ -215,13 +237,43 @@ function rowValues(r: NewRow): (string | number | boolean)[] {
   return v;
 }
 
-async function sheetInfo(): Promise<{ id: number; rows: number }> {
-  const j = await call<{ sheets: { properties: { sheetId: number; title: string; gridProperties: { rowCount: number } } }[] }>(
+type CallFn = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>;
+
+async function sheetInfo(callFn: CallFn = call, tab: string = SHEET_TAB): Promise<{ id: number; rows: number }> {
+  const j = await callFn<{ sheets: { properties: { sheetId: number; title: string; gridProperties: { rowCount: number } } }[] }>(
     "?fields=sheets.properties(sheetId,title,gridProperties.rowCount)",
   );
-  const s = j.sheets.find((x) => x.properties.title === SHEET_TAB);
-  if (!s) throw new Error(`Tab "${SHEET_TAB}" tidak ada di sheet tracker.`);
+  const s = j.sheets.find((x) => x.properties.title === tab);
+  if (!s) throw new Error(`Tab "${tab}" tidak ada di Database tracker.`);
   return { id: s.properties.sheetId, rows: s.properties.gridProperties.rowCount };
+}
+
+/**
+ * Siapkan baris start..end tab B2C di Google Sheet: perluas jumlah baris (beserta filter dan warna selang-seling) bila
+ * perlu, lalu salin format dan dropdown dari baris contoh (baris 3). Dipakai appendRows (mode Google) dan cermin Supabase.
+ */
+export async function formatNewRows(callFn: CallFn, start: number, end: number, tab: string = SHEET_TAB): Promise<void> {
+  const info = await sheetInfo(callFn, tab);
+  const sheetId = info.id;
+  const requests: unknown[] = [];
+  if (end > info.rows) {
+    const newRows = end + 50;
+    requests.push({ appendDimension: { sheetId, dimension: "ROWS", length: newRows - info.rows } });
+    // Filter dan warna selang-seling berhenti di baris terakhir lama; perluas ke baris yang baru ditambahkan.
+    const grid = await callFn<{ sheets: { properties: { sheetId: number }; basicFilter?: { range: GridRange; [k: string]: unknown }; bandedRanges?: { bandedRangeId: number; range: GridRange }[] }[] }>(
+      "?fields=sheets(properties(sheetId),basicFilter,bandedRanges(bandedRangeId,range))",
+    );
+    const mine = grid.sheets.find((x) => x.properties.sheetId === sheetId);
+    if (mine?.basicFilter) requests.push({ setBasicFilter: { filter: { ...mine.basicFilter, range: { ...mine.basicFilter.range, endRowIndex: newRows } } } });
+    for (const band of mine?.bandedRanges ?? []) {
+      requests.push({ updateBanding: { bandedRange: { bandedRangeId: band.bandedRangeId, range: { ...band.range, endRowIndex: newRows } }, fields: "range" } });
+    }
+  }
+  const dest = { sheetId, startRowIndex: start - 1, endRowIndex: end, startColumnIndex: 0, endColumnIndex: COLS.length };
+  const src = { sheetId, startRowIndex: 2, endRowIndex: 3, startColumnIndex: 0, endColumnIndex: COLS.length };
+  requests.push({ copyPaste: { source: src, destination: dest, pasteType: "PASTE_FORMAT" } });
+  requests.push({ copyPaste: { source: src, destination: dest, pasteType: "PASTE_DATA_VALIDATION" } });
+  await callFn(":batchUpdate", { method: "POST", body: { requests } });
 }
 
 /** Tambah baris baru di akhir tabel. Mengembalikan baris pertama yang terisi. */
@@ -232,28 +284,8 @@ export async function appendRows(rows: NewRow[]): Promise<number> {
   const end = start + rows.length - 1;
   if (end > MAX_ROWS) throw new Error(`Tab ${SHEET_TAB} penuh (batas ${MAX_ROWS} baris).`);
 
-  const info = await sheetInfo();
-  const sheetId = info.id;
-  const requests: unknown[] = [];
-  if (end > info.rows) {
-    const newRows = end + 50;
-    requests.push({ appendDimension: { sheetId, dimension: "ROWS", length: newRows - info.rows } });
-    // Filter dan warna selang-seling berhenti di baris terakhir lama; perluas ke baris yang baru ditambahkan.
-    const grid = await call<{ sheets: { properties: { sheetId: number }; basicFilter?: { range: GridRange; [k: string]: unknown }; bandedRanges?: { bandedRangeId: number; range: GridRange }[] }[] }>(
-      "?fields=sheets(properties(sheetId),basicFilter,bandedRanges(bandedRangeId,range))",
-    );
-    const mine = grid.sheets.find((x) => x.properties.sheetId === sheetId);
-    if (mine?.basicFilter) requests.push({ setBasicFilter: { filter: { ...mine.basicFilter, range: { ...mine.basicFilter.range, endRowIndex: newRows } } } });
-    for (const band of mine?.bandedRanges ?? []) {
-      requests.push({ updateBanding: { bandedRange: { bandedRangeId: band.bandedRangeId, range: { ...band.range, endRowIndex: newRows } }, fields: "range" } });
-    }
-  }
-  // Salin format dan dropdown dari baris contoh (baris 3) ke baris baru.
-  const dest = { sheetId, startRowIndex: start - 1, endRowIndex: end, startColumnIndex: 0, endColumnIndex: COLS.length };
-  const src = { sheetId, startRowIndex: 2, endRowIndex: 3, startColumnIndex: 0, endColumnIndex: COLS.length };
-  requests.push({ copyPaste: { source: src, destination: dest, pasteType: "PASTE_FORMAT" } });
-  requests.push({ copyPaste: { source: src, destination: dest, pasteType: "PASTE_DATA_VALIDATION" } });
-  await call(":batchUpdate", { method: "POST", body: { requests } });
+  // Di mode Supabase format Sheet diurus cermin (mirror.ts), bukan di sini.
+  if (!usesSupabase()) await formatNewRows(call, start, end);
 
   const values = rows.map((r) => rowValues(r));
   const range = `'${SHEET_TAB}'!A${start}:${LAST_COL_LETTER}${end}`;
@@ -393,7 +425,7 @@ export async function updateItem(id: string, patch: ItemPatch, who: string, expe
   // Baca ulang baris yang akan diubah dan pastikan masih item yang sama.
   const cells = (await readRow(known.row)).values?.[0] ?? [];
   const current = parseRow(known.row, cells);
-  if (current.id !== id) throw new ConflictError("Baris di sheet sudah bergeser. Muat ulang halaman.");
+  if (current.id !== id) throw new ConflictError("Baris di Database sudah bergeser. Muat ulang halaman.");
   if (current.updatedAt !== expectedVersion) throw new ConflictError("Item ini baru saja diubah orang lain. Data terbaru sudah dimuat.");
 
   const next = { ...current } as unknown as Record<string, unknown>;
@@ -457,6 +489,155 @@ export async function updateItem(id: string, patch: ItemPatch, who: string, expe
   return parseRow(known.row, (await readRow(known.row)).values?.[0] ?? []);
 }
 
+/* ---------- ubah banyak item sekaligus (paket laporan cabang) ---------- */
+
+export interface BulkChange {
+  id: string;
+  status?: Status;
+  pic?: string;
+  action?: string;
+  /** "" = kosongkan tanggal selesai. */
+  done?: string;
+  /** Baris evidence ("Judul | tautan") yang ditambahkan; tidak pernah menimpa evidence lama. */
+  evidenceLines?: string[];
+}
+
+/** Nilai sebelum diubah; cukup untuk mengembalikan item bila unggahan dibatalkan. */
+export interface BulkBefore {
+  status: string;
+  pic: string;
+  action: string;
+  done: string;
+}
+
+export interface BulkApplied {
+  id: string;
+  row: number;
+  before: BulkBefore;
+}
+
+export interface BulkResult {
+  /** Nilai "Terakhir Diubah" yang ditulis ke semua baris yang berubah. */
+  version: string;
+  applied: BulkApplied[];
+  skipped: { id: string; reason: string }[];
+}
+
+const WRITE_CHUNK = 1200; // sel per permintaan tulis
+
+async function writeInChunks(writes: CellWrite[]): Promise<void> {
+  for (let i = 0; i < writes.length; i += WRITE_CHUNK) await writeCells(writes.slice(i, i + WRITE_CHUNK));
+}
+
+const isClosedStatus = (s: string) => s === "Selesai" || s === "Tidak perlu tindak lanjut";
+
+/**
+ * Ubah banyak baris dengan satu pembacaan dan sedikit penulisan berkelompok (kuota Google 60 tulis per menit,
+ * jadi tidak boleh satu panggilan per item). Hanya kolom yang benar-benar berbeda yang ditulis; baris yang tidak
+ * berubah dilewati. Setiap baris mencatat riwayat berawalan [tag] supaya asal perubahan bisa ditelusuri.
+ */
+export async function bulkUpdate(changes: BulkChange[], who: string, tag: string): Promise<BulkResult> {
+  const snap = await readTracker({ fresh: true });
+  const byId = new Map(snap.items.map((i) => [i.id, i]));
+  const version = new Date().toISOString();
+  const stamp = stampWib();
+  const writes: CellWrite[] = [];
+  const applied: BulkApplied[] = [];
+  const skipped: { id: string; reason: string }[] = [];
+
+  for (const ch of changes) {
+    const cur = byId.get(ch.id);
+    if (!cur) {
+      skipped.push({ id: ch.id, reason: "Item tidak ditemukan di tracker." });
+      continue;
+    }
+    const lines: string[] = [];
+    const w = (col: (typeof COLS)[number], value: string | number | boolean) => writes.push({ row: cur.row, col, value });
+    const next = { status: cur.status as string, pic: cur.pic, action: cur.action, done: cur.done };
+    if (ch.status !== undefined && ch.status !== cur.status) next.status = ch.status;
+    if (ch.pic !== undefined && ch.pic !== cur.pic) next.pic = ch.pic;
+    if (ch.action !== undefined && ch.action !== cur.action) next.action = ch.action;
+    if (ch.done !== undefined && ch.done !== cur.done) next.done = ch.done;
+    // Aturan turunan sama dengan updateItem: selesai memberi tanggal selesai, kembali terbuka mengosongkannya.
+    if (next.status !== cur.status && ch.done === undefined) {
+      if (isClosedStatus(next.status) && !next.done) next.done = todayWib();
+      else if (!isClosedStatus(next.status) && next.done) next.done = "";
+    }
+
+    if (next.status !== cur.status) {
+      w("Status", next.status);
+      lines.push(`Status: ${shortVal(cur.status)} → ${shortVal(next.status)}`);
+    }
+    if (next.pic !== cur.pic) {
+      w("PIC", next.pic);
+      lines.push(`PIC: ${shortVal(cur.pic)} → ${shortVal(next.pic)}`);
+    }
+    if (next.action !== cur.action) {
+      w("Tindakan Follow Up", next.action);
+      lines.push(`Tindakan: ${shortVal(cur.action)} → ${shortVal(next.action)}`);
+    }
+    if (next.done !== cur.done) {
+      w("Tanggal Selesai", next.done ? isoToSerial(next.done) : "");
+      lines.push(`Selesai: ${shortVal(cur.done)} → ${shortVal(next.done)}`);
+    }
+    const newEvidence = (ch.evidenceLines ?? []).filter((l) => l && !cur.evidence.includes(l));
+    if (newEvidence.length) {
+      w("Link Evidence", [cur.evidence, ...newEvidence].filter(Boolean).join("\n"));
+      lines.push(`Evidence ditambahkan: ${newEvidence.length} berkas`);
+    }
+    if (!lines.length) continue;
+
+    w("Diubah Oleh", who);
+    w("Terakhir Diubah", version);
+    w("Riwayat Perubahan", appendHistory(cur.history, lines.map((l) => `${stamp} · ${who} · [${tag}] ${l}`)));
+    applied.push({ id: cur.id, row: cur.row, before: { status: cur.status, pic: cur.pic, action: cur.action, done: cur.done } });
+  }
+
+  await writeInChunks(writes);
+  return { version, applied, skipped };
+}
+
+export interface RestoreEntry {
+  id: string;
+  before: BulkBefore;
+  /** "Terakhir Diubah" yang ditulis unggahan; bila baris sudah diubah lagi sesudahnya, baris itu tidak disentuh. */
+  version: string;
+}
+
+/** Kembalikan item ke nilai sebelum unggahan. Item yang sudah diubah orang lain sesudahnya dilewati, bukan ditimpa. */
+export async function bulkRestore(entries: RestoreEntry[], who: string, tag: string): Promise<{ restored: number; skipped: { id: string; reason: string }[] }> {
+  const snap = await readTracker({ fresh: true });
+  const byId = new Map(snap.items.map((i) => [i.id, i]));
+  const version = new Date().toISOString();
+  const stamp = stampWib();
+  const writes: CellWrite[] = [];
+  const skipped: { id: string; reason: string }[] = [];
+  let restored = 0;
+
+  for (const e of entries) {
+    const cur = byId.get(e.id);
+    if (!cur) {
+      skipped.push({ id: e.id, reason: "Item tidak ditemukan." });
+      continue;
+    }
+    if (cur.updatedAt !== e.version) {
+      skipped.push({ id: e.id, reason: "Sudah diubah lagi setelah unggahan." });
+      continue;
+    }
+    const w = (col: (typeof COLS)[number], value: string | number | boolean) => writes.push({ row: cur.row, col, value });
+    w("Status", e.before.status);
+    w("PIC", e.before.pic);
+    w("Tindakan Follow Up", e.before.action);
+    w("Tanggal Selesai", e.before.done ? isoToSerial(e.before.done) : "");
+    w("Diubah Oleh", who);
+    w("Terakhir Diubah", version);
+    w("Riwayat Perubahan", appendHistory(cur.history, [`${stamp} · ${who} · [${tag}] Unggahan dibatalkan: status kembali ke ${shortVal(e.before.status)}`]));
+    restored++;
+  }
+  await writeInChunks(writes);
+  return { restored, skipped };
+}
+
 /* ---------- penataan sheet (sekali jalan, idempotent) ---------- */
 
 export interface MigrateReport {
@@ -481,7 +662,7 @@ export async function ensureSchema(): Promise<MigrateReport> {
   }>("?fields=sheets(properties(sheetId,title),conditionalFormats,basicFilter,bandedRanges(bandedRangeId,range))");
 
   const sheet = meta.sheets.find((s) => s.properties.title === SHEET_TAB);
-  if (!sheet) throw new Error(`Tab "${SHEET_TAB}" tidak ada di sheet tracker.`);
+  if (!sheet) throw new Error(`Tab "${SHEET_TAB}" tidak ada di Database tracker.`);
   const sheetId = sheet.properties.sheetId;
 
   const requests: unknown[] = [];
@@ -592,7 +773,7 @@ export async function addEvidence(id: string, entries: EvidenceEntry[], who: str
   const known = snap.items.find((i) => i.id === id);
   if (!known) throw new ValidationError("Item tidak ditemukan.");
   const current = parseRow(known.row, (await readRow(known.row)).values?.[0] ?? []);
-  if (current.id !== id) throw new ConflictError("Baris di sheet sudah bergeser. Muat ulang halaman.");
+  if (current.id !== id) throw new ConflictError("Baris di Database sudah bergeser. Muat ulang halaman.");
 
   const oneLine = (s: string) => s.replace(/[\r\n|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 150);
   const lines = entries.map((e) => `${oneLine(e.title)}${EVIDENCE_SEP}${e.url}`);
