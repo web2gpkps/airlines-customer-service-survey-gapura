@@ -11,28 +11,49 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { authSecret, readSession } from "../session";
-import { canEdit, type Role } from "./types";
+import { ROLE_LABEL, canEdit, type Role } from "./types";
 
 export const FOLLOWUP_COOKIE = "airline_tindak_lanjut";
 export const FOLLOWUP_SESSION_MS = 12 * 60 * 60 * 1000;
+/** Akun pribadi Bu Agatha (peran Management): sesi 30 hari. Nama ini ikut tercatat di kolom "Diubah Oleh". */
+export const AGATHA_NAME = "Bu Agatha";
+export const AGATHA_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Password menu. Yang sama dengan DASHBOARD_PASSWORD diabaikan: password dashboard tidak pernah membuka menu ini. */
-export function menuPasswords(): { admin?: string; manager?: string; viewer?: string } {
+export function menuPasswords(): { admin?: string; manager?: string; viewer?: string; agatha?: string } {
   const dashboardPw = process.env.DASHBOARD_PASSWORD;
   const pick = (value: string | undefined) => (value && value !== dashboardPw ? value : undefined);
   return {
     admin: pick(process.env.FOLLOWUP_ADMIN_PASSWORD),
     manager: pick(process.env.FOLLOWUP_MANAGER_PASSWORD),
     viewer: pick(process.env.FOLLOWUP_VIEWER_PASSWORD),
+    // Harus berbeda dari password menu lain, supaya satu password tidak bisa bermakna dua akun.
+    agatha: ((v) => (v && v !== process.env.FOLLOWUP_ADMIN_PASSWORD && v !== process.env.FOLLOWUP_MANAGER_PASSWORD && v !== process.env.FOLLOWUP_VIEWER_PASSWORD ? v : undefined))(
+      pick(process.env.FOLLOWUP_AGATHA_PASSWORD),
+    ),
   };
 }
 
 export const followupSecret = (): string | null => {
   const s = authSecret();
   const p = menuPasswords();
-  if (!s || !(p.admin || p.manager || p.viewer)) return null;
-  return `${s}|tindak-lanjut|${p.admin ?? ""}|${p.manager ?? ""}|${p.viewer ?? ""}`;
+  if (!s || !(p.admin || p.manager || p.viewer || p.agatha)) return null;
+  // Ganti salah satu password = semua sesi menu keluar. Bagian akhir (agatha) hanya ditambahkan bila diisi, supaya
+  // sesi yang sudah ada tidak terputus saat akun ini belum dipakai.
+  return `${s}|tindak-lanjut|${p.admin ?? ""}|${p.manager ?? ""}|${p.viewer ?? ""}${p.agatha ? `|agatha|${p.agatha}` : ""}`;
 };
+
+async function readMenuSession() {
+  const secret = followupSecret();
+  if (!secret) return null;
+  return readSession<{ exp: number; role?: string; name?: string }>((await cookies()).get(FOLLOWUP_COOKIE)?.value, secret);
+}
+
+/** Nama pelaku untuk kolom "Diubah Oleh": nama akun pribadi bila ada, selain itu nama peran. */
+export async function actorLabel(role: Role): Promise<string> {
+  const session = await readMenuSession();
+  return session?.name === AGATHA_NAME && role === "manager" ? AGATHA_NAME : ROLE_LABEL[role];
+}
 
 /** Peran diambil HANYA dari sesi menu ini. Sesi admin dashboard utama tidak otomatis membuka menu. */
 export async function getRole(): Promise<Role | null> {

@@ -3,11 +3,11 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { buildCandidates, responseDetail, type ResponseDetail } from "@/lib/followup/candidates";
-import { FOLLOWUP_COOKIE, FOLLOWUP_SESSION_MS, followupSecret, menuPasswords, requireEditor, requireRole } from "@/lib/followup/auth";
+import { AGATHA_NAME, AGATHA_SESSION_MS, FOLLOWUP_COOKIE, FOLLOWUP_SESSION_MS, actorLabel, followupSecret, menuPasswords, requireEditor, requireRole } from "@/lib/followup/auth";
 import { buildSummary } from "@/lib/followup/classify";
 import { syncTracker, toNewRow, type SyncStatus } from "@/lib/followup/sync";
 import { ConflictError, ValidationError, appendRows, readTracker, updateItem, validatePatch } from "@/lib/followup/tracker";
-import { CLASSES, ID_PATTERN, ROLE_LABEL, type FollowupItem } from "@/lib/followup/types";
+import { CLASSES, ID_PATTERN, type FollowupItem } from "@/lib/followup/types";
 import { clientIp } from "@/lib/guess-limit";
 import { getDashboardData } from "@/lib/sheets";
 import { safeEqual, signSession } from "@/lib/session";
@@ -34,10 +34,10 @@ const safeNext = (next: string) => (/^\/tindak-lanjut(?!\/\/)[\w\-./?=&%]*$/.tes
 
 export async function loginFollowup(_prev: LoginState, form: FormData): Promise<LoginState> {
   const fSecret = followupSecret();
-  const { admin: adminPw, manager: managerPw, viewer: viewerPw } = menuPasswords();
+  const { admin: adminPw, manager: managerPw, viewer: viewerPw, agatha: agathaPw } = menuPasswords();
   // DASHBOARD_PASSWORD hanya untuk masuk dashboard. Menu ini punya tiga password sendiri, dan password yang sama
   // dengan DASHBOARD_PASSWORD diabaikan (lihat menuPasswords).
-  if (!fSecret || !(adminPw || managerPw || viewerPw)) {
+  if (!fSecret || !(adminPw || managerPw || viewerPw || agathaPw)) {
     return {
       error:
         "Password menu belum diatur di environment server. FOLLOWUP_ADMIN_PASSWORD, FOLLOWUP_MANAGER_PASSWORD, dan FOLLOWUP_VIEWER_PASSWORD harus diisi dan berbeda dari DASHBOARD_PASSWORD (password dashboard).",
@@ -49,23 +49,27 @@ export async function loginFollowup(_prev: LoginState, form: FormData): Promise<
 
   const password = String(form.get("password") ?? "");
   // Semua password selalu dibandingkan (tanpa berhenti di yang cocok) supaya waktu respons tidak membocorkan jenisnya.
-  const [isAdminPw, isManagerPw, isViewerPw] = await Promise.all([
+  const [isAdminPw, isManagerPw, isViewerPw, isAgathaPw] = await Promise.all([
     adminPw ? safeEqual(password, adminPw) : Promise.resolve(false),
     managerPw ? safeEqual(password, managerPw) : Promise.resolve(false),
     viewerPw ? safeEqual(password, viewerPw) : Promise.resolve(false),
+    agathaPw ? safeEqual(password, agathaPw) : Promise.resolve(false),
   ]);
-  if (!password || !(isAdminPw || isManagerPw || isViewerPw)) {
+  if (!password || !(isAdminPw || isManagerPw || isViewerPw || isAgathaPw)) {
     recentFails(ip).push(Date.now());
     return { error: "Password salah." };
   }
 
-  const role = isAdminPw ? "admin" : isManagerPw ? "manager" : "viewer";
-  (await cookies()).set(FOLLOWUP_COOKIE, await signSession({ exp: Date.now() + FOLLOWUP_SESSION_MS, role }, fSecret), {
+  const role = isAdminPw ? "admin" : isManagerPw || isAgathaPw ? "manager" : "viewer";
+  // Akun Bu Agatha (hanya bila bukan password peran lain): sesi 30 hari dan nama pribadi di sesi.
+  const isAgatha = isAgathaPw && !isAdminPw && !isManagerPw && !isViewerPw;
+  const ttl = isAgatha ? AGATHA_SESSION_MS : FOLLOWUP_SESSION_MS;
+  (await cookies()).set(FOLLOWUP_COOKIE, await signSession(isAgatha ? { exp: Date.now() + ttl, role, name: AGATHA_NAME } : { exp: Date.now() + ttl, role }, fSecret), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: FOLLOWUP_SESSION_MS / 1000,
+    maxAge: ttl / 1000,
   });
   redirect(safeNext(String(form.get("next") ?? "/tindak-lanjut")));
 }
@@ -91,7 +95,7 @@ const asId = (s: unknown): string => {
 export async function updateFollowupItem(id: string, patch: unknown, version: string): Promise<UpdateResult> {
   try {
     const role = await requireEditor();
-    const item = await updateItem(asId(id), validatePatch(patch), ROLE_LABEL[role], String(version ?? "").slice(0, 40));
+    const item = await updateItem(asId(id), validatePatch(patch), await actorLabel(role), String(version ?? "").slice(0, 40));
     return { ok: true, item: { ...item, history: "" } };
   } catch (err) {
     if (err instanceof ConflictError) {
@@ -148,7 +152,7 @@ export async function promoteResponse(responseId: string, klass: string): Promis
     const built = buildSummary({ ...input, klass: klass as (typeof CLASSES)[number] }, { force: true });
     const high = klass === "Indikasi Kendala";
     const row = toNewRow(c, { klass, priority: high ? "Tinggi" : "Sedang", summary: built.summary, quote: built.quote, category: c.category });
-    await appendRows([{ ...row, note: `Ditandai manual oleh ${ROLE_LABEL[role]} (sistem membacanya sebagai apresiasi).` }]);
+    await appendRows([{ ...row, note: `Ditandai manual oleh ${await actorLabel(role)} (sistem membacanya sebagai apresiasi).` }]);
     return { ok: true, id: row.id };
   } catch (err) {
     if (err instanceof Error && err.message === "Tidak berwenang mengubah data.") return { ok: false, error: err.message };
