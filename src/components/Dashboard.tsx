@@ -69,6 +69,22 @@ export function Dashboard({ data, variant = "main", targets, branchCode, shareOr
   const setFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => setFilters((prev) => ({ ...prev, [key]: value }));
   const currentScope = (): ReportScope => ({ segments: ["airline"], filters: { airline: filters }, content: [...ALL_CONTENT] });
 
+  // Baris filter dipakai di halaman dan (untuk akses cabang) di dalam mode presentasi, supaya cabang bisa mengatur filternya sendiri saat presentasi.
+  const filterBar = (
+    <div className="mx-auto flex max-w-[1320px] flex-wrap items-end gap-3 px-4 py-4 sm:px-6 lg:px-8">
+      {options.months.length > 0 && <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="Periode" values={filters.month} onChange={(v) => setFilter("month", v)} allLabel="Semua periode" options={options.months.map((m) => ({ value: m, label: formatMonth(m) }))} />}
+      {options.airports.length > 0 && <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="Stasiun Bandara" values={filters.airport} onChange={(v) => setFilter("airport", v)} allLabel="Semua stasiun" options={options.airports.map((v) => ({ value: v, label: v }))} />}
+      {options.airlines.length > 0 && <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="Maskapai" values={filters.airline} onChange={(v) => setFilter("airline", v)} allLabel="Semua maskapai" options={options.airlines.map((v) => ({ value: v, label: v }))} />}
+      {options.flightTypes.length > 0 && <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="Jenis penerbangan" values={filters.flightType} onChange={(v) => setFilter("flightType", v)} allLabel="Semua jenis" options={options.flightTypes.map((v) => ({ value: v, label: v }))} />}
+      {options.routes.length > 0 && <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="Rute" values={filters.route} onChange={(v) => setFilter("route", v)} allLabel="Semua rute" options={options.routes.map((v) => ({ value: v, label: v }))} />}
+      <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="KPI" values={filters.kpi} onChange={(v) => setFilter("kpi", v as Filters["kpi"])} allLabel="Semua KPI" options={[...KPI_OPTIONS]} />
+      <div className="flex min-h-11 items-center gap-3 sm:ml-auto">
+        <p className="text-sm text-muted" aria-live="polite"><span className="num font-bold text-ink">{filtered.length}</span> dari <span className="num">{segment.responses.length}</span> respons</p>
+        {hasFilters(filters) && <button onClick={() => setFilters(EMPTY_FILTERS)} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold text-brand hover:bg-brand-wash"><RotateCcw aria-hidden className="size-3.5" /> Hapus filter</button>}
+      </div>
+    </div>
+  );
+
   return (
     <div className="min-h-dvh">
       <header className="runway border-b border-line lg:sticky lg:top-0 lg:z-30">
@@ -124,18 +140,7 @@ export function Dashboard({ data, variant = "main", targets, branchCode, shareOr
       </header>
 
       <div className="border-b border-line">
-        <div className="mx-auto flex max-w-[1320px] flex-wrap items-end gap-3 px-4 py-4 sm:px-6 lg:px-8">
-          {options.months.length > 0 && <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="Periode" values={filters.month} onChange={(v) => setFilter("month", v)} allLabel="Semua periode" options={options.months.map((m) => ({ value: m, label: formatMonth(m) }))} />}
-          {options.airports.length > 0 && <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="Stasiun Bandara" values={filters.airport} onChange={(v) => setFilter("airport", v)} allLabel="Semua stasiun" options={options.airports.map((v) => ({ value: v, label: v }))} />}
-          {options.airlines.length > 0 && <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="Maskapai" values={filters.airline} onChange={(v) => setFilter("airline", v)} allLabel="Semua maskapai" options={options.airlines.map((v) => ({ value: v, label: v }))} />}
-          {options.flightTypes.length > 0 && <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="Jenis penerbangan" values={filters.flightType} onChange={(v) => setFilter("flightType", v)} allLabel="Semua jenis" options={options.flightTypes.map((v) => ({ value: v, label: v }))} />}
-          {options.routes.length > 0 && <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="Rute" values={filters.route} onChange={(v) => setFilter("route", v)} allLabel="Semua rute" options={options.routes.map((v) => ({ value: v, label: v }))} />}
-          <MultiSelect className="flex-1 basis-44 sm:max-w-60" label="KPI" values={filters.kpi} onChange={(v) => setFilter("kpi", v as Filters["kpi"])} allLabel="Semua KPI" options={[...KPI_OPTIONS]} />
-          <div className="flex min-h-11 items-center gap-3 sm:ml-auto">
-            <p className="text-sm text-muted" aria-live="polite"><span className="num font-bold text-ink">{filtered.length}</span> dari <span className="num">{segment.responses.length}</span> respons</p>
-            {hasFilters(filters) && <button onClick={() => setFilters(EMPTY_FILTERS)} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold text-brand hover:bg-brand-wash"><RotateCcw aria-hidden className="size-3.5" /> Hapus filter</button>}
-          </div>
-        </div>
+        {filterBar}
       </div>
 
       <main className="mx-auto max-w-[1320px] px-4 pt-6 pb-16 sm:px-6 lg:px-8">
@@ -145,7 +150,7 @@ export function Dashboard({ data, variant = "main", targets, branchCode, shareOr
 
       <footer className="border-t border-line bg-card"><div className="mx-auto flex max-w-[1320px] flex-wrap justify-between gap-2 px-4 py-5 text-xs text-muted sm:px-6 lg:px-8"><span>PT Gapura Angkasa · Survei kepuasan pelanggan maskapai</span><span>Data diperbarui otomatis tiap 2 menit selama halaman terbuka</span></div></footer>
       {presenting && (
-        <PresentationMode meta={SEGMENT_META.airline} sections={segment.sections} responses={filtered} filterText={filterText} onClose={closePresenting} />
+        <PresentationMode meta={SEGMENT_META.airline} sections={segment.sections} responses={filtered} filterText={filterText} filterBar={variant !== "main" ? filterBar : undefined} onClose={closePresenting} />
       )}
       {variant === "cabang" && branchCode && <StationPickDialog open={pickStation} onClose={() => setPickStation(false)} branchCode={branchCode} stations={stationOptions(options.airports)} />}
       {variant === "main" && shareAccess === "locked" && <ShareLockDialog target={pinFor} onClose={() => setPinFor(null)} onUnlocked={(t) => { setPinFor(null); router.refresh(); if (t === "share") setDialog("share"); else router.push("/akses-cabang"); }} />}

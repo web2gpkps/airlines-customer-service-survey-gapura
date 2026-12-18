@@ -148,6 +148,8 @@ export function TargetSampling({ targets, selectedAirports }: { targets: TargetD
   const outside = useMemo(() => (filtered ? targets.outside.filter((g) => codes.has(g.code)) : targets.outside), [targets.outside, codes, filtered]);
   const outsideTotal = sumCount(outside);
   const [showOutside, setShowOutside] = useState(false);
+  // Bagian ini bawaannya tertutup: pengguna membukanya lewat tombol Lihat.
+  const [open, setOpen] = useState(false);
   const outsideByCode = useMemo(() => {
     const map = new Map<string, OutsideGroup[]>();
     for (const g of targets.outside) map.set(g.code, [...(map.get(g.code) ?? []), g]);
@@ -179,7 +181,20 @@ export function TargetSampling({ targets, selectedAirports }: { targets: TargetD
         eyebrow="Target sampling"
         title="Target responden penumpang per cabang"
         description={`Sumber: data Target Sampling (dihitung dari seluruh respons, tidak terpengaruh filter periode, maskapai, rute, dan KPI). ${filtered ? "Menampilkan stasiun yang dipilih." : "Pilih Stasiun Bandara di atas untuk melihat satu atau beberapa cabang."}`}
+        action={
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-card px-3 text-xs font-semibold text-ink hover:bg-sunken"
+          >
+            <ChevronDown aria-hidden className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+            {open ? "Sembunyikan" : "Lihat"}
+          </button>
+        }
       />
+      {open && (
+        <>
       <div className="grid grid-cols-2 gap-3 border-b border-line px-5 py-4 sm:grid-cols-4 sm:px-6">
         {[
           ["Target", String(sum.target), ""],
@@ -251,6 +266,8 @@ export function TargetSampling({ targets, selectedAirports }: { targets: TargetD
             </div>
           )}
         </div>
+      )}
+        </>
       )}
     </section>
   );

@@ -16,12 +16,15 @@ export function PresentationMode({
   sections,
   responses,
   filterText,
+  filterBar,
   onClose,
 }: {
   meta: SegmentMeta;
   sections: SectionDef[];
   responses: Response[];
   filterText: string;
+  /** Baris filter (hanya akses cabang): tetap tampil di atas isi presentasi supaya filter bisa diubah saat presentasi. */
+  filterBar?: ReactNode;
   onClose: () => void;
 }) {
   const result = useMemo(() => computeSurvey(sections, responses), [sections, responses]);
@@ -69,17 +72,19 @@ export function PresentationMode({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Esc saat dropdown filter terbuka hanya menutup dropdown, bukan presentasi.
+      if (e.key === "Escape" && document.querySelector('[role="dialog"][aria-label^="Filter"]')) return;
       if (e.key === "Escape" && !document.fullscreenElement) onClose();
     };
     // Keluar dari layar penuh (Esc bawaan browser) menutup mode presentasi juga.
     const onFullscreen = () => {
       if (!document.fullscreenElement) onClose();
     };
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     document.addEventListener("fullscreenchange", onFullscreen);
     document.body.style.overflow = "hidden";
     return () => {
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       document.removeEventListener("fullscreenchange", onFullscreen);
       document.body.style.overflow = "";
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
@@ -103,6 +108,8 @@ export function PresentationMode({
           <X aria-hidden className="size-4" /> <span className="hidden sm:inline">Keluar</span>
         </button>
       </header>
+
+      {filterBar && <div className="relative z-10 shrink-0 border-b border-line bg-card">{filterBar}</div>}
 
       <main ref={scroller} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto scroll-smooth outline-none px-4 py-6 sm:px-8 min-[1700px]:[zoom:1.15]">
         <div className="mx-auto grid max-w-[1320px] gap-10 pb-16">
