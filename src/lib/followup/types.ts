@@ -50,6 +50,9 @@ export interface EvidenceEntry {
   title: string;
   url: string;
 }
+/** Tautan evidence yang sah: Google Drive (lama / salinan) atau berkas di penyimpanan aplikasi (/api/tindak-lanjut/evidence/f/<id>.<ext>). */
+export const EVIDENCE_FILE_PATH = /\/api\/tindak-lanjut\/evidence\/f\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([a-z0-9]{2,5})$/;
+const EVIDENCE_URL = /^(https:\/\/(drive|docs)\.google\.com\/|(https?:\/\/[^\s/]+)?\/api\/tindak-lanjut\/evidence\/f\/[0-9a-f-]{36}\.[a-z0-9]{2,5}$)/;
 export function parseEvidence(cell: string): EvidenceEntry[] {
   return cell
     .split("\n")
@@ -58,7 +61,7 @@ export function parseEvidence(cell: string): EvidenceEntry[] {
     .flatMap((line) => {
       const i = line.lastIndexOf(EVIDENCE_SEP);
       const url = i >= 0 ? line.slice(i + EVIDENCE_SEP.length).trim() : "";
-      return /^https:\/\/(drive|docs)\.google\.com\//.test(url) ? [{ title: line.slice(0, i).trim(), url }] : [];
+      return EVIDENCE_URL.test(url) ? [{ title: line.slice(0, i).trim(), url }] : [];
     });
 }
 

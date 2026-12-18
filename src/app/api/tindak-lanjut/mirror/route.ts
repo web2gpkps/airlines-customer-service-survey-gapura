@@ -1,5 +1,6 @@
 import { clientIp, isGuessBlocked, recordMiss } from "@/lib/guess-limit";
 import { safeEqual } from "@/lib/session";
+import { cleanupStaleEvidence, cloneToDrive } from "@/lib/followup/evidence-store";
 import { runMirror } from "@/lib/followup/mirror";
 import { supabaseConfigured } from "@/lib/followup/supabase-transport";
 
@@ -31,6 +32,11 @@ export async function POST(request: Request) {
     /* badan kosong = push biasa */
   }
   const report = await runMirror(kind);
+  // Putaran penuh harian: sekalian salin evidence ke Drive (tidur bila Apps Script belum dipasang) dan bersihkan unggahan setengah jalan.
+  if (kind === "full") {
+    await cloneToDrive(10).catch(() => undefined);
+    await cleanupStaleEvidence().catch(() => undefined);
+  }
   return Response.json({ ran: report.ran, rows: report.rows, tabs: report.tabs, skipped: report.skipped, error: report.error ? "gagal, lihat sync_state.last_error" : undefined }, { status: report.error ? 502 : 200 });
 }
 

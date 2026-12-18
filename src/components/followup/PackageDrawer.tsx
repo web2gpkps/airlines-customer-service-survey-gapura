@@ -5,7 +5,8 @@ import { ChevronLeft, ChevronRight, Eye, EyeOff, FileDown, Paperclip, Undo2, X }
 import { applyReplyAction, deletePackageAction, undoUploadAction } from "@/app/tindak-lanjut/paket-actions";
 import type { PackageSummary } from "@/lib/followup/package-core";
 import type { FollowupItem, Status } from "@/lib/followup/types";
-import { EVIDENCE_TITLE_MAX, PACKAGE_EVIDENCE_EXTS, PACKAGE_EVIDENCE_FILE_BYTES, PACKAGE_EVIDENCE_MAX_FILES, PACKAGE_EVIDENCE_TOTAL_BYTES, extOf, formatBytes } from "@/lib/followup/evidence-shared";
+import { compressEvidence } from "@/lib/followup/evidence-compress";
+import { EVIDENCE_RAW_MAX_BYTES, EVIDENCE_TITLE_MAX, PACKAGE_EVIDENCE_EXTS, PACKAGE_EVIDENCE_FILE_BYTES, PACKAGE_EVIDENCE_MAX_FILES, PACKAGE_EVIDENCE_TOTAL_BYTES, extOf, formatBytes } from "@/lib/followup/evidence-shared";
 import { formatDate } from "@/lib/format";
 import { ProgressStrip, packageState } from "./PackageParts";
 import { PRIORITY_TONE, STATUS_TONE } from "./shared";
@@ -46,7 +47,8 @@ export function PackageDrawer({
   const [remStatus, setRemStatus] = useState<"" | Status>("");
   const [remarks, setRemarks] = useState("");
   const [showCases, setShowCases] = useState(false);
-  const [evidence, setEvidence] = useState<{ file: File; title: string }[]>([]);
+  const [evidence, setEvidence] = useState<{ file: File; title: string; note?: string }[]>([]);
+  const [compressing, setCompressing] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [confirmUndo, setConfirmUndo] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -198,17 +200,38 @@ export function PackageDrawer({
                     multiple
                     className="sr-only"
                     accept={EVIDENCE_ACCEPT}
-                    onChange={(e) => {
-                      const picked = [...(e.target.files ?? [])].map((f) => ({ file: f, title: f.name.replace(/\.[^.]+$/, "").slice(0, EVIDENCE_TITLE_MAX) }));
-                      setEvidence((cur) => [...cur, ...picked].slice(0, PACKAGE_EVIDENCE_MAX_FILES + 2));
-                      setMsg(null);
+                    onChange={async (e) => {
+                      const chosen = [...(e.target.files ?? [])];
                       e.target.value = "";
+                      setMsg(null);
+                      setCompressing(true);
+                      const picked: { file: File; title: string; note?: string }[] = [];
+                      const skipped: string[] = [];
+                      try {
+                        for (const f of chosen) {
+                          if (f.size > EVIDENCE_RAW_MAX_BYTES) {
+                            skipped.push(`${f.name} melebihi ${formatBytes(EVIDENCE_RAW_MAX_BYTES)}`);
+                            continue;
+                          }
+                          // Foto dan Word/Excel/PPT bergambar dikecilkan di browser sebelum dikirim (tetap tajam).
+                          const packed = await compressEvidence(f);
+                          picked.push({
+                            file: packed.file,
+                            title: packed.file.name.replace(/\.[^.]+$/, "").slice(0, EVIDENCE_TITLE_MAX),
+                            note: packed.changed ? `Dikecilkan dari ${formatBytes(packed.originalSize)}` : undefined,
+                          });
+                        }
+                      } finally {
+                        setCompressing(false);
+                      }
+                      setEvidence((cur) => [...cur, ...picked].slice(0, PACKAGE_EVIDENCE_MAX_FILES + 2));
+                      if (skipped.length) setMsg({ tone: "err", text: `Dilewati: ${skipped.join("; ")}.` });
                     }}
                   />
                 </label>
                 <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs text-muted">
                   <li>
-                    Bisa foto (JPG, PNG, GIF, WEBP, HEIC), PDF, Word, Excel, atau PowerPoint.
+                    Bisa foto (JPG, PNG, GIF, WEBP, HEIC), PDF, Word, Excel, atau PowerPoint. Foto dan dokumen bergambar dikecilkan otomatis (tetap tajam).
                   </li>
                   <li>
                     Maksimal <span className="num font-semibold text-ink-2">{PACKAGE_EVIDENCE_MAX_FILES}</span> berkas, tiap berkas maksimal <span className="num font-semibold text-ink-2">{formatBytes(PACKAGE_EVIDENCE_FILE_BYTES)}</span>, total maksimal <span className="num font-semibold text-ink-2">{formatBytes(PACKAGE_EVIDENCE_TOTAL_BYTES).replace(".", ",")}</span>.
@@ -219,7 +242,7 @@ export function PackageDrawer({
                     {evidence.map((e, i) => (
                       <li key={`${e.file.name}${i}`} className="flex items-center gap-2">
                         <input aria-label={`Keterangan evidence ${e.file.name}`} placeholder="Jelaskan evidence ini" value={e.title} maxLength={EVIDENCE_TITLE_MAX} onChange={(ev) => setEvidence((cur) => cur.map((x, k) => (k === i ? { ...x, title: ev.target.value } : x)))} className="min-h-9 min-w-0 flex-1 rounded-lg border border-line-strong bg-card px-3 text-sm" />
-                        <span className="shrink-0 text-xs text-muted">{formatBytes(e.file.size)}</span>
+                        <span className="shrink-0 text-xs text-muted" title={e.note}>{formatBytes(e.file.size)}{e.note ? " ↓" : ""}</span>
                         <button aria-label={`Buang ${e.file.name}`} onClick={() => setEvidence((cur) => cur.filter((_, k) => k !== i))} className="grid size-9 shrink-0 place-items-center rounded-lg border border-line-strong hover:border-ink-2">
                           <X aria-hidden className="size-3.5" />
                         </button>
@@ -227,6 +250,7 @@ export function PackageDrawer({
                     ))}
                   </ul>
                 )}
+                {compressing && <p role="status" className="mt-2 text-xs font-semibold text-ink-2">Menyiapkan berkas…</p>}
                 {evidenceProblem && <p role="alert" className="mt-2 text-xs font-semibold text-crit">{evidenceProblem}</p>}
               </div>
 
@@ -255,7 +279,7 @@ export function PackageDrawer({
               </div>
 
               <div className="mt-4 flex flex-wrap items-center gap-3">
-                <button onClick={apply} disabled={!inputReady || busy || Boolean(evidenceProblem)} className="inline-flex min-h-10 items-center rounded-lg bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-deep disabled:opacity-50">
+                <button onClick={apply} disabled={!inputReady || busy || compressing || Boolean(evidenceProblem)} className="inline-flex min-h-10 items-center rounded-lg bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-deep disabled:opacity-50">
                   {busy ? "Mengirim…" : "Submit"}
                 </button>
                 {!inputReady && <span className="text-xs text-muted">{remarks.trim() === "" && remStatus === "" ? "Isi remarks dan pilih status dulu." : remarks.trim() === "" ? "Isi remarks dulu." : "Pilih status dulu (On Progress atau Closed)."}</span>}

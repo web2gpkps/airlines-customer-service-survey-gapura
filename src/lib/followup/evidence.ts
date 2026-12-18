@@ -56,7 +56,7 @@ export function validateFile(file: { name: string; size: number }): string | nul
   return null;
 }
 
-const MIME: Record<string, string> = {
+export const MIME: Record<string, string> = {
   pdf: "application/pdf",
   doc: "application/msword",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

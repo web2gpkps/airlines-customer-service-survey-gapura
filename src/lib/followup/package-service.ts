@@ -2,7 +2,8 @@
  * Logika paket laporan cabang di sisi server, tanpa urusan sesi dan cookie (itu di server action) supaya bisa diuji langsung.
  */
 import { randomBytes } from "node:crypto";
-import { signatureOk, uploadToDrive, validateFile } from "./evidence";
+import { signatureOk, validateFile } from "./evidence";
+import { storeEvidence } from "./evidence-store";
 import { EVIDENCE_TITLE_MAX, PACKAGE_EVIDENCE_EXTS, PACKAGE_EVIDENCE_FILE_BYTES, PACKAGE_EVIDENCE_TOTAL_BYTES, evidenceFileName, extOf, formatBytes } from "./evidence-shared";
 import { release, setIfAbsent } from "./kv";
 import {
@@ -273,7 +274,7 @@ export async function applyReply(
   src: ReplySource,
   who: string,
   evidence: EvidenceUpload[] = [],
-  upload: (name: string, bytes: Uint8Array) => Promise<{ url: string }> = uploadToDrive,
+  upload?: (name: string, bytes: Uint8Array) => Promise<{ url: string }>,
   now = new Date(),
   opts: { append?: boolean } = {},
 ): Promise<ApplyOutcome> {
@@ -323,13 +324,14 @@ export async function applyReply(
     const plan = planReply(pkg, items, rows);
     if (!plan.changes.length && !(evidence.length && plan.touched.length)) throw new PackageError("Tidak ada yang perlu diubah dari balasan ini.");
 
-    // Evidence diunggah ke Drive lebih dulu: bila gagal, status belum ada yang diubah.
+    // Evidence disimpan lebih dulu (Supabase Storage): bila gagal, status belum ada yang diubah.
+    const store = upload ?? ((n: string, b: Uint8Array) => storeEvidence({ name: n, bytes: b, uploader: who, station: pkg.station, item: pkg.code }));
     const lines: string[] = [];
     for (const e of evidence) {
       const title = oneLine(e.title).slice(0, EVIDENCE_TITLE_MAX);
       const ext = extOf(e.name);
       const name = evidenceFileName({ id: pkg.code, date: todayWib(), station: pkg.station, title, ext });
-      const up = await upload(name, e.bytes);
+      const up = await store(name, e.bytes);
       lines.push(`${title}${EVIDENCE_SEP}${up.url}`);
     }
 

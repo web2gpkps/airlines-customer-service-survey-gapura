@@ -7,7 +7,6 @@ import {
   FileImage,
   FileSpreadsheet,
   FileText,
-  ExternalLink,
   LoaderCircle,
   Paperclip,
   Presentation,
@@ -15,6 +14,8 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
+import { EvidenceList } from "@/components/followup/EvidenceList";
+import { compressEvidence } from "@/lib/followup/evidence-compress";
 import type { PackageSummary } from "@/lib/followup/package-core";
 import { getItemDetail, promoteResponse, replyFollowupItem, updateFollowupItem, type ItemDetail } from "@/app/tindak-lanjut/actions";
 import { CABANG_REMARK_MAX } from "@/lib/followup/cabang";
@@ -34,6 +35,7 @@ import {
   EVIDENCE_GROUPS,
   EVIDENCE_MAX_BYTES,
   EVIDENCE_MAX_FILES,
+  EVIDENCE_RAW_MAX_BYTES,
   EVIDENCE_TITLE_MAX,
   acceptFor,
   extOf,
@@ -77,6 +79,7 @@ interface Staged {
   file: File;
   title: string;
   error?: string; // alasan gagal pada percobaan terakhir
+  note?: string; // mis. "Dikecilkan dari 4,2 MB"
 }
 
 type Popup =
@@ -134,6 +137,7 @@ export function FollowupDrawer({
   const [phase, setPhase] = useState<"idle" | "saving" | "uploading">("idle");
   const [popup, setPopup] = useState<Popup | null>(null);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [compressing, setCompressing] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const okRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<Element | null>(null);
@@ -190,22 +194,43 @@ export function FollowupDrawer({
   const canSave = (dirty || staged.length > 0 || isCabang) && formReady && !busy;
 
   /* ── evidence: pilih berkas ── */
-  const pickFiles = (files: FileList | null, group: EvidenceGroup) => {
+  const pickFiles = async (files: FileList | null, group: EvidenceGroup) => {
     if (!files?.length) return;
     const notes: string[] = [];
     const next: Staged[] = [];
-    for (const file of Array.from(files)) {
-      const ext = extOf(file.name);
-      if (!ALL_EVIDENCE_EXTS.includes(ext) || groupOfExt(ext) !== group) notes.push(`${file.name}: jenis berkas tidak sesuai pilihan ${EVIDENCE_GROUPS[group].label}.`);
-      else if (file.size > EVIDENCE_MAX_BYTES) notes.push(`${file.name}: ukuran melebihi ${formatBytes(EVIDENCE_MAX_BYTES)}.`);
-      else if (file.size === 0) notes.push(`${file.name}: berkas kosong.`);
-      else next.push({ key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, file, title: "" });
-    }
     const room = EVIDENCE_MAX_FILES - staged.length;
-    if (next.length > room) notes.push(`Maksimal ${EVIDENCE_MAX_FILES} berkas sekali simpan.`);
-    setStaged((cur) => [...cur, ...next.slice(0, Math.max(0, room))]);
-    setMessage(notes.length ? notes.join(" ") : null);
     setEvidenceOpen(true);
+    setCompressing(true);
+    try {
+      for (const file of Array.from(files)) {
+        if (next.length >= Math.max(0, room)) {
+          notes.push(`Maksimal ${EVIDENCE_MAX_FILES} berkas sekali simpan.`);
+          break;
+        }
+        const ext = extOf(file.name);
+        if (!ALL_EVIDENCE_EXTS.includes(ext) || groupOfExt(ext) !== group) notes.push(`${file.name}: jenis berkas tidak sesuai pilihan ${EVIDENCE_GROUPS[group].label}.`);
+        else if (file.size === 0) notes.push(`${file.name}: berkas kosong.`);
+        else if (file.size > EVIDENCE_RAW_MAX_BYTES) notes.push(`${file.name}: ukuran melebihi ${formatBytes(EVIDENCE_RAW_MAX_BYTES)}.`);
+        else {
+          // Dikecilkan di browser dulu (foto dan Word/Excel/PPT bergambar), baru dicek batas ukuran.
+          const packed = await compressEvidence(file);
+          if (packed.file.size > EVIDENCE_MAX_BYTES) {
+            notes.push(`${file.name}: ${formatBytes(packed.file.size)} masih melebihi batas ${formatBytes(EVIDENCE_MAX_BYTES)}${ext === "pdf" ? " (PDF tidak bisa dikecilkan otomatis; kecilkan lewat aplikasi PDF)" : ""}.`);
+            continue;
+          }
+          next.push({
+            key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            file: packed.file,
+            title: "",
+            note: packed.changed ? `Dikecilkan dari ${formatBytes(packed.originalSize)}` : undefined,
+          });
+        }
+      }
+    } finally {
+      setCompressing(false);
+    }
+    setStaged((cur) => [...cur, ...next.slice(0, Math.max(0, EVIDENCE_MAX_FILES - cur.length))]);
+    setMessage(notes.length ? notes.join(" ") : null);
   };
 
   /**
@@ -690,7 +715,7 @@ export function FollowupDrawer({
                               />
                               <button
                                 type="button"
-                                disabled={busy || staged.length >= EVIDENCE_MAX_FILES}
+                                disabled={busy || compressing || staged.length >= EVIDENCE_MAX_FILES}
                                 onClick={() => fileInputs.current[g]?.click()}
                                 className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line-strong bg-card px-3 text-sm font-semibold text-ink hover:border-ink-2 disabled:opacity-50"
                               >
@@ -702,9 +727,14 @@ export function FollowupDrawer({
                         })}
                       </div>
                       <p className="text-xs text-muted">
-                        Maksimal {EVIDENCE_MAX_FILES} berkas, masing-masing sampai {formatBytes(EVIDENCE_MAX_BYTES)}. Nama berkas di Database otomatis
-                        berbentuk ID, tanggal, bandara, lalu judul yang Anda ketik.
+                        Maksimal {EVIDENCE_MAX_FILES} berkas, masing-masing sampai {formatBytes(EVIDENCE_MAX_BYTES)}. Foto dan dokumen Word/Excel/PPT yang
+                        bergambar dikecilkan otomatis (tetap tajam). Nama berkas di Database otomatis berbentuk ID, tanggal, bandara, lalu judul yang Anda ketik.
                       </p>
+                      {compressing && (
+                        <p role="status" className="inline-flex items-center gap-2 text-xs font-semibold text-ink-2">
+                          <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> Menyiapkan berkas…
+                        </p>
+                      )}
 
                       {staged.length > 0 && (
                         <ul className="space-y-3">
@@ -737,6 +767,7 @@ export function FollowupDrawer({
                                   placeholder="Contoh: Foto briefing petugas di loket check-in"
                                   className={`${FIELD} mt-2 placeholder:text-muted/60`}
                                 />
+                                {s.note && !s.error && <p className="mt-1.5 text-xs text-muted">{s.note}.</p>}
                                 {s.error && <p className="mt-1.5 text-xs font-semibold text-crit">{s.error}</p>}
                               </li>
                             );
@@ -805,21 +836,7 @@ export function FollowupDrawer({
                 </dl>
               )}
 
-              {evidence.length > 0 && (
-                <div className="mt-5 border-t border-line pt-4">
-                  <p className="text-xs font-semibold text-ink-2">Evidence tersimpan ({evidence.length})</p>
-                  <ul className="mt-2 space-y-1.5 text-sm">
-                    {evidence.map((e, i) => (
-                      <li key={`${e.url}-${i}`}>
-                        <a href={e.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-brand hover:underline">
-                          <ExternalLink aria-hidden className="size-3.5 shrink-0" />
-                          {e.title}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              <EvidenceList items={evidence} />
 
               {phase === "uploading" && (
                 <div className="absolute inset-0 z-10 grid place-items-center rounded-[14px] bg-card/85 backdrop-blur-[1px]" role="status" aria-live="polite">

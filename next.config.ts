@@ -2,12 +2,21 @@ import type { NextConfig } from "next";
 
 const isProd = process.env.NODE_ENV === "production";
 
+// Foto evidence dialihkan ke tautan bertanda tangan Supabase Storage: hanya origin proyek ini yang diizinkan untuk gambar.
+const supabaseOrigin = (() => {
+  try {
+    return process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL.trim()).origin : "";
+  } catch {
+    return "";
+  }
+})();
+
 // 'unsafe-inline' dibutuhkan skrip inline bawaan Next.js tanpa nonce; sisanya dikunci ke origin sendiri.
 const csp = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  `img-src 'self' data: blob:${supabaseOrigin ? ` ${supabaseOrigin}` : ""}`,
   "font-src 'self' data:",
   "connect-src 'self'",
   "object-src 'none'",

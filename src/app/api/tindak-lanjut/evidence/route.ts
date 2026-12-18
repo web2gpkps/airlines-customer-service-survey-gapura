@@ -1,7 +1,8 @@
 import { actorLabel, getCabangStation, getRole } from "@/lib/followup/auth";
 import { cabangWriteBlocked } from "@/lib/followup/cabang";
 import { clientIp } from "@/lib/guess-limit";
-import { signatureOk, uploadToDrive, validateFile } from "@/lib/followup/evidence";
+import { signatureOk, validateFile } from "@/lib/followup/evidence";
+import { EvidenceError, storeEvidence } from "@/lib/followup/evidence-store";
 import { EVIDENCE_MAX_BYTES, EVIDENCE_MAX_FILES, EVIDENCE_TITLE_MAX, evidenceFileName, extOf } from "@/lib/followup/evidence-shared";
 import { ConflictError, ValidationError, addEvidence, readTracker } from "@/lib/followup/tracker";
 import { ID_PATTERN, canReply, type EvidenceEntry } from "@/lib/followup/types";
@@ -18,8 +19,8 @@ interface FileResult {
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 /**
- * Unggah evidence satu item. Admin, management, dan akses cabang. Setiap berkas dikirim ke Google Drive, lalu tautannya ditambahkan
- * ke kolom Link Evidence di sheet. Berkas yang gagal dilaporkan satu per satu supaya bisa diunggah ulang tanpa mengulang yang berhasil.
+ * Unggah evidence satu item. Admin, management, dan akses cabang. Setiap berkas disimpan di Supabase Storage (lihat evidence-store.ts),
+ * lalu tautannya ditambahkan ke kolom Link Evidence. Berkas yang gagal dilaporkan satu per satu supaya bisa diunggah ulang tanpa mengulang yang berhasil.
  */
 export async function POST(request: Request) {
   const role = await getRole();
@@ -82,12 +83,12 @@ export async function POST(request: Request) {
         continue;
       }
       const name = evidenceFileName({ id: item.id, date: item.date, station: item.station, title, ext });
-      const uploaded = await uploadToDrive(name, bytes);
+      const uploaded = await storeEvidence({ name, bytes, uploader: await actorLabel(role), station: item.station, item: item.id });
       done.push({ title, url: uploaded.url });
       results.push({ index, ok: true });
     } catch (err) {
       console.error("Unggah evidence gagal:", err);
-      results.push({ index, ok: false, error: err instanceof Error ? err.message : "Unggahan gagal." });
+      results.push({ index, ok: false, error: err instanceof EvidenceError || err instanceof Error ? err.message : "Unggahan gagal." });
     }
   }
 
@@ -98,7 +99,7 @@ export async function POST(request: Request) {
     } catch (err) {
       console.error("Gagal mencatat evidence ke sheet:", err);
       const message = err instanceof ConflictError || err instanceof ValidationError ? err.message : "Gagal mencatat tautan evidence ke Database.";
-      // Berkas sudah ada di Drive tetapi tautannya belum tercatat: semua dilaporkan gagal agar pengguna mengulang.
+      // Berkas sudah tersimpan tetapi tautannya belum tercatat: semua dilaporkan gagal agar pengguna mengulang.
       return json({ ok: false, results: results.map((r) => (r.ok ? { ...r, ok: false, error: message } : r)) });
     }
   }

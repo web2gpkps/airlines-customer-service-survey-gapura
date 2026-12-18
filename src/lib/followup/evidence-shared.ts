@@ -9,9 +9,11 @@ export const EVIDENCE_GROUPS: Record<EvidenceGroup, { label: string; exts: strin
   excel: { label: "Excel", exts: ["xls", "xlsx", "csv"] },
 };
 
-// Per berkas. Dibatasi 4 MB karena badan permintaan di Vercel maksimal 4,5 MB (setiap berkas dikirim sendiri-sendiri).
-export const EVIDENCE_MAX_BYTES = 4 * 1024 * 1024;
-export const EVIDENCE_MAX_FILES = 5; // per simpan
+// Per berkas, sesudah dikecilkan di browser. Hemat kuota Supabase (1 GB) dan di bawah batas badan permintaan Vercel (4,5 MB).
+export const EVIDENCE_MAX_BYTES = 3 * 1024 * 1024;
+export const EVIDENCE_MAX_FILES = 3; // per simpan
+/** Berkas mentah yang masih boleh dipilih sebelum dikecilkan (foto ponsel sering 5 sampai 12 MB). */
+export const EVIDENCE_RAW_MAX_BYTES = 25 * 1024 * 1024;
 export const EVIDENCE_TITLE_MAX = 100;
 
 // Evidence yang ikut balasan paket cabang: satu kali kirim, jadi dibatasi lebih ketat supaya tidak ditolak server
