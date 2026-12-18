@@ -1,4 +1,4 @@
-import { getRole } from "@/lib/followup/auth";
+import { getCabangStation, getRole } from "@/lib/followup/auth";
 import { buildPackageExcel, buildPackagePdf, buildPackageWord, packageFileBase } from "@/lib/followup/package-docs";
 import { PKG_PATTERN } from "@/lib/followup/package-core";
 import { PackageError, findPackage, itemsOfPackage } from "@/lib/followup/package-service";
@@ -10,11 +10,14 @@ const text = (message: string, status: number) => new Response(message, { status
 
 /** Unduh PDF (laporan), Excel atau Word (form balasan) satu paket. Semua peran yang sudah masuk menu boleh mengunduh. */
 export async function GET(_request: Request, ctx: { params: Promise<{ kode: string; jenis: string }> }) {
-  if (!(await getRole())) return text("Tidak diizinkan.", 401);
+  const role = await getRole();
+  if (!role) return text("Tidak diizinkan.", 401);
   const { kode, jenis } = await ctx.params;
   if (!PKG_PATTERN.test(kode) || (jenis !== "pdf" && jenis !== "excel" && jenis !== "word")) return text("Permintaan tidak valid.", 400);
   try {
     const pkg = await findPackage(kode);
+    // Akses cabang hanya boleh mengunduh paket stasiun pilihannya.
+    if (role === "cabang" && pkg.station !== (await getCabangStation())) return text("Paket tidak ditemukan.", 404);
     const items = await itemsOfPackage(pkg);
     const base = packageFileBase(pkg);
     const body = jenis === "pdf" ? buildPackagePdf(pkg, items) : jenis === "word" ? await buildPackageWord(pkg, items) : await buildPackageExcel(pkg, items);

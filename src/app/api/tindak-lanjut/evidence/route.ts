@@ -1,4 +1,4 @@
-import { actorLabel, getRole } from "@/lib/followup/auth";
+import { actorLabel, getCabangStation, getRole } from "@/lib/followup/auth";
 import { cabangWriteBlocked } from "@/lib/followup/cabang";
 import { clientIp } from "@/lib/guess-limit";
 import { signatureOk, uploadToDrive, validateFile } from "@/lib/followup/evidence";
@@ -62,6 +62,7 @@ export async function POST(request: Request) {
   const snap = await readTracker({ fresh: true });
   const item = snap.items.find((i) => i.id === id);
   if (!item) return json({ error: "Item tidak ditemukan." }, 404);
+  if (role === "cabang" && item.station !== (await getCabangStation())) return json({ error: "Item tidak ditemukan." }, 404);
 
   const results: FileResult[] = [];
   const done: EvidenceEntry[] = [];

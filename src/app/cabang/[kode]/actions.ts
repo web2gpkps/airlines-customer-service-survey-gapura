@@ -4,13 +4,15 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { startCabangSession } from "@/lib/followup/auth";
 import { clientIp, isGuessBlocked, recordMiss } from "@/lib/guess-limit";
+import { getDashboardData } from "@/lib/sheets";
 import { CODE_PATTERN, getLink, isBranchLink, isExpired } from "@/lib/share-store";
+import { stationOptions } from "@/lib/target-shared";
 
 /**
- * Tombol "Tindak Lanjut" di halaman cabang: memeriksa link, memasang sesi Cabang (cookie sendiri, 12 jam), lalu membuka
+ * Tombol "Tindak Lanjut" di halaman cabang: memeriksa link, memasang sesi Cabang untuk SATU stasiun pilihan (cookie sendiri, 12 jam), lalu membuka
  * menu Tindak Lanjut. Sesi ini hanya sah selama link masih aktif; diputus atau kedaluwarsa = tertutup saat itu juga.
  */
-export async function masukTindakLanjut(kode: string): Promise<void> {
+export async function masukTindakLanjut(kode: string, formData: FormData): Promise<void> {
   if (!CODE_PATTERN.test(String(kode))) redirect("/login");
   const back = `/cabang/${kode}`;
 
@@ -28,6 +30,15 @@ export async function masukTindakLanjut(kode: string): Promise<void> {
     recordMiss(ip);
     redirect(back);
   }
-  if (!(await startCabangSession(kode))) redirect(back);
+  // Cabang yang dipilih harus salah satu stasiun di data survei (dicek di server, bukan percaya kiriman browser).
+  const station = String(formData.get("station") ?? "").trim().toUpperCase();
+  let known = false;
+  try {
+    known = stationOptions((await getDashboardData()).segments.airline.responses.map((r) => r.airport)).some((o) => o.code === station);
+  } catch {
+    known = false;
+  }
+  if (!known) redirect(back);
+  if (!(await startCabangSession(kode, station))) redirect(back);
   redirect("/tindak-lanjut");
 }

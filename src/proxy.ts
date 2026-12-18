@@ -19,7 +19,8 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/api/cabang-export/") ||
     pathname === "/tindak-lanjut" ||
     pathname.startsWith("/tindak-lanjut/") ||
-    pathname.startsWith("/api/tindak-lanjut/")
+    pathname.startsWith("/api/tindak-lanjut/") ||
+    pathname === "/api/survey-sync"
   ) {
     return NextResponse.next();
   }

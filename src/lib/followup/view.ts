@@ -30,9 +30,12 @@ function fnv(text: string): string {
   return h.toString(36);
 }
 
-/** forCabang: akses cabang tidak menerima daftar apresiasi (jawaban penumpang yang tidak perlu tindak lanjut). */
-export async function loadView(opts: { forCabang?: boolean } = {}): Promise<FollowupView> {
-  const [data, snap, packages] = await Promise.all([
+/**
+ * forCabang: akses cabang tidak menerima daftar apresiasi (jawaban penumpang yang tidak perlu tindak lanjut).
+ * station: akses cabang hanya menerima case dan paket stasiun yang dipilihnya (disaring di server).
+ */
+export async function loadView(opts: { forCabang?: boolean; station?: string } = {}): Promise<FollowupView> {
+  const [data, snap, allPackages] = await Promise.all([
     getDashboardData(),
     readTracker(),
     // Paket adalah fitur tambahan: gangguan membaca tab Paket tidak boleh menjatuhkan seluruh halaman.
@@ -61,10 +64,14 @@ export async function loadView(opts: { forCabang?: boolean } = {}): Promise<Foll
     });
   }
   appreciation.sort((a, b) => b.date.localeCompare(a.date));
-  if (opts.forCabang) appreciation.length = 0;
+  if (opts.forCabang) {
+    appreciation.length = 0;
+    pending = 0;
+  }
 
   // Riwayat perubahan hanya dimuat saat satu item dibuka, bukan di daftar.
-  const items = snap.items.map((i) => ({ ...i, history: "" }));
+  const items = snap.items.filter((i) => !opts.station || i.station === opts.station).map((i) => ({ ...i, history: "" }));
+  const packages = opts.station ? allPackages.filter((p) => p.station === opts.station) : allPackages;
   const sync = lastSync();
   return {
     items,

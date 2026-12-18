@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Dashboard } from "@/components/Dashboard";
 import { LoadError } from "@/components/LoadError";
-import { isAdmin } from "@/lib/admin";
+import { isAdmin, shareAccess } from "@/lib/admin";
 import { publicOrigin } from "@/lib/site-url";
 import { getDashboardData, toClientData } from "@/lib/sheets";
 import { getTargetData } from "@/lib/target-sampling";
@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
 
 export default async function Page() {
   if (!(await isAdmin())) redirect("/login?next=/akses-cabang");
+  // Share Akses Cabang dikunci PIN (admin) dan tidak tersedia untuk akun Bu Agatha.
+  if ((await shareAccess()) !== "open") redirect("/");
   try {
     const data = await getDashboardData();
     const targets = await getTargetData(data.segments.airline.responses);

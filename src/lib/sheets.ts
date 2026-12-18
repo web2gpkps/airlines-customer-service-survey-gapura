@@ -1,9 +1,16 @@
 import { JWT } from "google-auth-library";
 import { getServiceAccount, getSheetId } from "./credentials";
 import type { Response, SectionDef } from "./scoring";
+import { readSurveyRows, surveyDbEnabled } from "./survey-db";
 import { OTHER_SECTION, SECTION_CATALOG, SEGMENT_META, type SectionCatalogEntry, type Segment } from "./survey-config";
 
 const CACHE_TTL_MS = 60_000;
+// Dari Supabase pembacaan hanya cek revisi (murah), jadi data boleh lebih segar.
+const DB_CACHE_TTL_MS = 15_000;
+// Jaring pengaman: bila penjadwal (pg_cron) berhenti dan salinan sudah > 10 menit tidak disegarkan, pembaca ikut memicu satu putaran sinkron
+// (dijaga kunci + jeda minimum di Supabase, jadi aman dipanggil dari banyak instance).
+const DB_STALE_MS = 10 * 60_000;
+let lastKick = 0;
 
 export interface SegmentData {
   sheet: string;
@@ -32,7 +39,7 @@ export function toClientData(data: ServerDashboardData): DashboardData {
   return { fetchedAt: data.fetchedAt, segments: { airline } };
 }
 
-let cache: { at: number; data: ServerDashboardData } | null = null;
+let cache: { at: number; ttl: number; data: ServerDashboardData } | null = null;
 
 const MIN_REFRESH_INTERVAL_MS = 15_000;
 
@@ -43,14 +50,41 @@ export function clearSheetCache() {
 }
 
 export async function getDashboardData(): Promise<ServerDashboardData> {
-  if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.data;
+  if (cache && Date.now() - cache.at < cache.ttl) return cache.data;
+  // Utama: salinan di Supabase (disalin dari Google Sheet oleh survey-sync). Bila belum ada atau gagal dibaca,
+  // kembali membaca Google Sheet langsung seperti sebelumnya.
+  if (surveyDbEnabled()) {
+    try {
+      const copy = await readSurveyRows(SEGMENT_META.airline.sheet);
+      if (copy) {
+        if (copy.syncedAt && Date.now() - copy.syncedAt > DB_STALE_MS && Date.now() - lastKick > 2 * 60_000) {
+          lastKick = Date.now();
+          void import("./survey-sync").then((m) => m.runSurveySync({ kind: "auto" })).catch(() => {});
+        }
+        const data: ServerDashboardData = {
+          fetchedAt: new Date(copy.syncedAt || Date.now()).toISOString(),
+          segments: { airline: parseSegment("airline", copy.rows) },
+        };
+        cache = { at: Date.now(), ttl: DB_CACHE_TTL_MS, data };
+        return data;
+      }
+    } catch (err) {
+      console.error("Gagal membaca data survei dari Database, memakai Google Sheet:", err);
+    }
+  }
   const data = await fetchDashboardData();
-  cache = { at: Date.now(), data };
+  cache = { at: Date.now(), ttl: CACHE_TTL_MS, data };
   return data;
 }
 
-/** Akses baca-saja ke spreadsheet (dipakai juga oleh pembaca sheet Target Sampling). */
+// Token OAuth berlaku ±1 jam: dipakai ulang supaya tiap putaran sinkron tidak meminta token baru ke Google.
+let tokenCache: { token: string; at: number } | null = null;
+const TOKEN_TTL_MS = 45 * 60_000;
+
+/** Akses baca-saja ke spreadsheet (dipakai juga oleh pembaca sheet Target Sampling dan penyalin survei). */
 export async function getSheetsAccess(): Promise<{ base: string; headers: { Authorization: string } }> {
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${getSheetId()}`;
+  if (tokenCache && Date.now() - tokenCache.at < TOKEN_TTL_MS) return { base, headers: { Authorization: `Bearer ${tokenCache.token}` } };
   const account = getServiceAccount();
   const client = new JWT({
     email: account.client_email,
@@ -58,7 +92,8 @@ export async function getSheetsAccess(): Promise<{ base: string; headers: { Auth
     scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
   });
   const { token } = await client.getAccessToken();
-  return { base: `https://sheets.googleapis.com/v4/spreadsheets/${getSheetId()}`, headers: { Authorization: `Bearer ${token}` } };
+  if (token) tokenCache = { token, at: Date.now() };
+  return { base, headers: { Authorization: `Bearer ${token}` } };
 }
 
 async function fetchDashboardData(): Promise<ServerDashboardData> {

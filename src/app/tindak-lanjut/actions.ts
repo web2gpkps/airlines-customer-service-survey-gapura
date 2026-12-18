@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AGATHA_SESSION_MAX_AGE_S, agathaMatches, createAgathaSessionToken, SESSION_COOKIE } from "@/lib/auth";
 import { buildCandidates, responseDetail, type ResponseDetail } from "@/lib/followup/candidates";
-import { AGATHA_NAME, AGATHA_SESSION_MS, CABANG_COOKIE, FOLLOWUP_COOKIE, FOLLOWUP_SESSION_MS, actorLabel, followupSecret, getCabangKode, getRole, menuPasswords, requireEditor, requireReplier, requireRole } from "@/lib/followup/auth";
+import { AGATHA_NAME, AGATHA_SESSION_MS, CABANG_COOKIE, FOLLOWUP_COOKIE, FOLLOWUP_SESSION_MS, actorLabel, followupSecret, getCabangKode, getCabangStation, getRole, menuPasswords, requireEditor, requireReplier, requireRole } from "@/lib/followup/auth";
 import { appendRemark, cabangWriteBlocked } from "@/lib/followup/cabang";
 import { buildSummary } from "@/lib/followup/classify";
 import { syncTracker, toNewRow, type SyncStatus } from "@/lib/followup/sync";
@@ -145,9 +145,12 @@ export async function getItemDetail(responseId: string, id: string): Promise<Ite
     const data = await getDashboardData();
     const snap = await readTracker();
     const item = snap.items.find((i) => i.id === String(id));
-    const response = responseId ? responseDetail(data, String(responseId).slice(0, 40)) : null;
+    const isCabang = (await getRole()) === "cabang";
+    // Akses cabang: hanya case stasiun pilihannya; jawaban survei diambil dari case itu sendiri (bukan dari kiriman browser).
+    if (isCabang && (!item || item.station !== (await getCabangStation()))) return null;
+    const response = (isCabang ? item?.responseId : responseId) ? responseDetail(data, String((isCabang ? item?.responseId : responseId) ?? "").slice(0, 40)) : null;
     // Akses cabang tidak pernah menerima identitas penumpang: nama dan No. HP dikosongkan di server, bukan hanya disembunyikan di layar.
-    const safe = response && (await getRole()) === "cabang" ? { ...response, name: "", phone: "" } : response;
+    const safe = response && isCabang ? { ...response, name: "", phone: "" } : response;
     return { history: item?.history ?? "", response: safe };
   } catch (err) {
     console.error("Gagal memuat detail:", err);
@@ -217,6 +220,7 @@ export async function replyFollowupItem(id: string, input: ReplyInput): Promise<
     const snap = await readTracker({ fresh: true });
     const item = snap.items.find((i) => i.id === asId(id));
     if (!item) return { ok: false, error: "Item tidak ditemukan." };
+    if (role === "cabang" && item.station !== (await getCabangStation())) return { ok: false, error: "Item tidak ditemukan." };
     if (item.status === "Selesai" || item.status === "Tidak perlu tindak lanjut") return { ok: false, error: "Case ini sudah selesai dan tidak bisa diubah lagi." };
 
     const who = await actorLabel(role);

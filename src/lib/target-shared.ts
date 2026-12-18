@@ -51,3 +51,14 @@ export const OUTSIDE_REASON_LABEL: Record<OutsideReason, string> = {
 };
 
 export const stationCode = (airport: string): string => airport.match(/\(\s*([A-Za-z0-9]{3})\s*\)/)?.[1].toUpperCase() ?? "";
+
+/** Pilihan stasiun (kode + nama) dari daftar label bandara survei, urut kode. Dipakai pemilih Tindak Lanjut cabang dan validasi servernya. */
+export function stationOptions(airports: string[]): { code: string; name: string }[] {
+  const map = new Map<string, string>();
+  for (const a of airports) {
+    const code = stationCode(a);
+    if (!code || map.has(code)) continue;
+    map.set(code, a.replace(/^\s*\(\s*[A-Za-z0-9]{3}\s*\)\s*[-–]?\s*/, "").trim() || code);
+  }
+  return [...map].map(([code, name]) => ({ code, name })).sort((a, b) => a.code.localeCompare(b.code));
+}

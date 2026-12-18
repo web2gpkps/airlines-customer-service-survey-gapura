@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { getRole } from "@/lib/followup/auth";
+import { getCabangStation, getRole } from "@/lib/followup/auth";
 import { syncTracker } from "@/lib/followup/sync";
 import { loadView } from "@/lib/followup/view";
 
@@ -21,7 +21,10 @@ export async function GET(request: Request) {
   }
 
   try {
-    const view = await loadView({ forCabang: role === "cabang" });
+    // Akses cabang: hanya data stasiun pilihannya (disaring di server).
+    const station = role === "cabang" ? await getCabangStation() : null;
+    if (role === "cabang" && !station) return new Response("Perlu login.", { status: 401, headers: { "Cache-Control": "no-store" } });
+    const view = await loadView({ forCabang: role === "cabang", station: station ?? undefined });
     const etag = `"${view.version}"`;
     const headers = { "Cache-Control": "no-store", ETag: etag };
     if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });

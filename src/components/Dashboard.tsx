@@ -6,7 +6,6 @@ import { useCallback, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, ListChecks, LogOut, Presentation, RefreshCw, RotateCcw, Share2, Users } from "lucide-react";
 import { logout, refreshData } from "@/app/actions";
-import { masukTindakLanjut } from "@/app/cabang/[kode]/actions";
 import { ALL_CONTENT, EMPTY_FILTERS, KPI_OPTIONS, applyFilters, hasFilters, type Filters, type ReportScope } from "@/lib/filters";
 import { buildSegmentReport } from "@/lib/report";
 import { categorize, computeSurvey, formatIndex } from "@/lib/scoring";
@@ -18,8 +17,10 @@ import { SegmentView } from "./SegmentView";
 import { ExportDialog } from "./ExportDialog";
 import { ShareDialog } from "./ShareDialog";
 import { BranchShareDialog } from "./BranchShareDialog";
+import { ShareLockDialog } from "./ShareLockDialog";
+import { StationPickDialog } from "./StationPickDialog";
 import { TargetSampling } from "./TargetSampling";
-import type { TargetData } from "@/lib/target-shared";
+import { stationOptions, type TargetData } from "@/lib/target-shared";
 import { formatDateTime, formatMonth, toneMark } from "./ui";
 import { useAutoRefresh } from "./useAutoRefresh";
 
@@ -28,11 +29,14 @@ const AUTO_REFRESH_MS = 2 * 60_000;
 /** main = dashboard utama; admin-cabang = halaman Share Akses Cabang (admin); cabang = halaman yang dibuka cabang lewat link. */
 export type DashboardVariant = "main" | "admin-cabang" | "cabang";
 
-export function Dashboard({ data, variant = "main", targets, branchCode, shareOrigin }: { data: DashboardData; variant?: DashboardVariant; targets?: TargetData; branchCode?: string; shareOrigin?: string }) {
+export function Dashboard({ data, variant = "main", targets, branchCode, shareOrigin, shareAccess = "denied" }: { data: DashboardData; variant?: DashboardVariant; targets?: TargetData; branchCode?: string; shareOrigin?: string; shareAccess?: "denied" | "locked" | "open" }) {
   const isBranch = variant === "cabang";
   const router = useRouter();
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [dialog, setDialog] = useState<"share" | "export" | "branch" | null>(null);
+  // Bagikan dan Share Akses Cabang: tersembunyi (akun Bu Agatha), terkunci PIN, atau terbuka.
+  const [pickStation, setPickStation] = useState(false);
+  const [pinFor, setPinFor] = useState<"share" | "branch" | null>(null);
   const [presenting, setPresenting] = useState(false);
   const [refreshing, startRefresh] = useTransition();
   useAutoRefresh(AUTO_REFRESH_MS);
@@ -67,8 +71,7 @@ export function Dashboard({ data, variant = "main", targets, branchCode, shareOr
 
   return (
     <div className="min-h-dvh">
-      <div className="bg-page lg:sticky lg:top-0 lg:z-30">
-      <header className="border-b border-line">
+      <header className="runway border-b border-line lg:sticky lg:top-0 lg:z-30">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-4 px-4 pt-5 pb-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-4 sm:gap-5">
             <Image src="/logo-gapura.webp" alt="Gapura Airport Services" width={1052} height={569} priority className="h-10 w-auto shrink-0 sm:h-12" />
@@ -86,9 +89,10 @@ export function Dashboard({ data, variant = "main", targets, branchCode, shareOr
             </button>}
             <button onClick={startPresenting} aria-label="Mulai mode presentasi" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong bg-card px-3 text-sm font-semibold text-ink transition-colors hover:border-ink-2"><Presentation aria-hidden className="size-4" /> <span className="hidden sm:inline">Presentasi</span></button>
             <button onClick={() => setDialog("export")} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong bg-card px-3 text-sm font-semibold text-ink transition-colors hover:border-ink-2"><Download aria-hidden className="size-4" /> Export</button>
-            {variant === "cabang" && branchCode && <form action={masukTindakLanjut.bind(null, branchCode)}><button className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-crit px-3.5 text-sm font-semibold text-white transition-colors hover:bg-crit/85"><ListChecks aria-hidden className="size-4" /> Tindak Lanjut</button></form>}
-            {variant === "main" && <button onClick={() => setDialog("share")} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition-colors hover:bg-brand-deep"><Share2 aria-hidden className="size-4" /> Bagikan</button>}
-            {variant === "main" && <Link href="/akses-cabang" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-brand bg-card px-3.5 text-sm font-semibold text-brand transition-colors hover:bg-brand-wash"><Users aria-hidden className="size-4" /> Share Akses Cabang</Link>}
+            {variant === "cabang" && branchCode && <button type="button" onClick={() => setPickStation(true)} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-crit px-3.5 text-sm font-semibold text-white transition-colors hover:bg-crit/85"><ListChecks aria-hidden className="size-4" /> Tindak Lanjut</button>}
+            {variant === "main" && shareAccess !== "denied" && <button onClick={() => (shareAccess === "open" ? setDialog("share") : setPinFor("share"))} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition-colors hover:bg-brand-deep"><Share2 aria-hidden className="size-4" /> Bagikan</button>}
+            {variant === "main" && shareAccess === "open" && <Link href="/akses-cabang" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-brand bg-card px-3.5 text-sm font-semibold text-brand transition-colors hover:bg-brand-wash"><Users aria-hidden className="size-4" /> Share Akses Cabang</Link>}
+            {variant === "main" && shareAccess === "locked" && <button onClick={() => setPinFor("branch")} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-brand bg-card px-3.5 text-sm font-semibold text-brand transition-colors hover:bg-brand-wash"><Users aria-hidden className="size-4" /> Share Akses Cabang</button>}
             {variant === "main" && <Link href="/tindak-lanjut" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-crit px-3.5 text-sm font-semibold text-white transition-colors hover:bg-crit/85"><ListChecks aria-hidden className="size-4" /> Tindak Lanjut</Link>}
             {variant === "admin-cabang" && <Link href="/" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong bg-card px-3 text-sm font-semibold text-ink transition-colors hover:border-ink-2"><ArrowLeft aria-hidden className="size-4" /> Dashboard utama</Link>}
             {variant === "admin-cabang" && <button onClick={() => setDialog("branch")} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition-colors hover:bg-brand-deep"><Share2 aria-hidden className="size-4" /> Bagikan akses cabang</button>}
@@ -133,7 +137,6 @@ export function Dashboard({ data, variant = "main", targets, branchCode, shareOr
           </div>
         </div>
       </div>
-      </div>
 
       <main className="mx-auto max-w-[1320px] px-4 pt-6 pb-16 sm:px-6 lg:px-8">
         {targets && variant !== "main" && <div className="mb-5 lg:mb-6"><TargetSampling targets={targets} selectedAirports={filters.airport} /></div>}
@@ -144,7 +147,9 @@ export function Dashboard({ data, variant = "main", targets, branchCode, shareOr
       {presenting && (
         <PresentationMode meta={SEGMENT_META.airline} sections={segment.sections} responses={filtered} filterText={filterText} onClose={closePresenting} />
       )}
-      {variant === "main" && <ShareDialog open={dialog === "share"} onClose={() => setDialog(null)} data={data} initialScope={currentScope} origin={shareOrigin} />}
+      {variant === "cabang" && branchCode && <StationPickDialog open={pickStation} onClose={() => setPickStation(false)} branchCode={branchCode} stations={stationOptions(options.airports)} />}
+      {variant === "main" && shareAccess === "locked" && <ShareLockDialog target={pinFor} onClose={() => setPinFor(null)} onUnlocked={(t) => { setPinFor(null); router.refresh(); if (t === "share") setDialog("share"); else router.push("/akses-cabang"); }} />}
+      {variant === "main" && shareAccess !== "denied" && <ShareDialog open={dialog === "share"} onClose={() => setDialog(null)} data={data} initialScope={currentScope} origin={shareOrigin} />}
       <ExportDialog open={dialog === "export"} onClose={() => setDialog(null)} data={data} initialScope={currentScope} exportBase={isBranch && branchCode ? `/api/cabang-export/${encodeURIComponent(branchCode)}` : undefined} />
       {variant === "admin-cabang" && <BranchShareDialog open={dialog === "branch"} onClose={() => setDialog(null)} origin={shareOrigin} />}
     </div>

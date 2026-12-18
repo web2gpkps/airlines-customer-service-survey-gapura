@@ -24,6 +24,7 @@ export const AGATHA_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 /** Sesi Cabang: cookie sendiri, hanya sah selama link akses cabang asalnya masih aktif (dicek ulang tiap permintaan). */
 export const CABANG_COOKIE = "airline_cabang_tl";
 export const CABANG_SESSION_MS = 12 * 60 * 60 * 1000;
+export const STATION_PATTERN = /^[A-Z0-9]{3}$/;
 const cabangSecret = (): string | null => {
   const s = authSecret();
   return s ? `${s}|cabang-tindak-lanjut` : null;
@@ -76,17 +77,22 @@ export async function clearAgathaMenuCookie(): Promise<void> {
   if (session?.name === AGATHA_NAME) (await cookies()).delete(FOLLOWUP_COOKIE);
 }
 
-/** Nama pelaku untuk kolom "Diubah Oleh": nama akun pribadi bila ada, selain itu nama peran. */
+/** Nama pelaku untuk kolom "Diubah Oleh": nama akun pribadi bila ada, "Cabang XXX" untuk akses cabang, selain itu nama peran. */
 export async function actorLabel(role: Role): Promise<string> {
+  if (role === "cabang") {
+    const station = await getCabangStation();
+    return station ? `Cabang ${station}` : ROLE_LABEL.cabang;
+  }
   const session = await readMenuSession();
   return session?.name === AGATHA_NAME && role === "manager" ? AGATHA_NAME : ROLE_LABEL[role];
 }
 
-/** Memulai sesi Cabang untuk link yang sudah divalidasi pemanggil. Kode link ikut di cookie agar bisa dicek ulang. */
-export async function startCabangSession(kode: string): Promise<boolean> {
+/** Memulai sesi Cabang untuk link dan stasiun yang sudah divalidasi pemanggil. Kode link dan stasiun ikut di cookie (stasiun dikunci: satu sesi, satu cabang). */
+export async function startCabangSession(kode: string, station: string): Promise<boolean> {
+  if (!STATION_PATTERN.test(station)) return false;
   const secret = cabangSecret();
   if (!secret) return false;
-  (await cookies()).set(CABANG_COOKIE, await signSession({ exp: Date.now() + CABANG_SESSION_MS, role: "cabang", kode }, secret), {
+  (await cookies()).set(CABANG_COOKIE, await signSession({ exp: Date.now() + CABANG_SESSION_MS, role: "cabang", kode, station }, secret), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -104,17 +110,27 @@ export async function clearCabangSession(): Promise<void> {
  * Kode link untuk sesi Cabang yang masih sah, atau null. Link dibaca ulang dari penyimpanan tiap kali, jadi
  * "Putus" atau kedaluwarsa menutup akses cabang saat itu juga. Gangguan penyimpanan = tertutup.
  */
-export async function getCabangKode(): Promise<string | null> {
+export async function getCabangSession(): Promise<{ kode: string; station: string } | null> {
   const secret = cabangSecret();
   if (!secret) return null;
-  const session = await readSession<{ exp: number; role?: string; kode?: string }>((await cookies()).get(CABANG_COOKIE)?.value, secret);
-  if (session?.role !== "cabang" || typeof session.kode !== "string") return null;
+  const session = await readSession<{ exp: number; role?: string; kode?: string; station?: string }>((await cookies()).get(CABANG_COOKIE)?.value, secret);
+  // Sesi tanpa stasiun (belum memilih cabang) tidak sah: pengguna harus memilih cabang lagi.
+  if (session?.role !== "cabang" || typeof session.kode !== "string" || typeof session.station !== "string" || !STATION_PATTERN.test(session.station)) return null;
   try {
     const link = await getLink(session.kode);
-    return link && isBranchLink(link) && !link.revokedAt && !isExpired(link) ? session.kode : null;
+    return link && isBranchLink(link) && !link.revokedAt && !isExpired(link) ? { kode: session.kode, station: session.station } : null;
   } catch {
     return null;
   }
+}
+
+export async function getCabangKode(): Promise<string | null> {
+  return (await getCabangSession())?.kode ?? null;
+}
+
+/** Kode stasiun yang dipilih sesi Cabang (mis. "DPS"), atau null. Semua data Tindak Lanjut cabang dibatasi ke stasiun ini di server. */
+export async function getCabangStation(): Promise<string | null> {
+  return (await getCabangSession())?.station ?? null;
 }
 
 /** Peran diambil dari sesi menu ini, atau dari sesi Cabang bila tidak ada sesi menu. Sesi admin dashboard utama tidak otomatis membuka menu. */

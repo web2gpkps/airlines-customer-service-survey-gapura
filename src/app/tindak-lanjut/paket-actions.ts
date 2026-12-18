@@ -1,12 +1,13 @@
 "use server";
 
 import { headers } from "next/headers";
-import { actorLabel, requireEditor, requireReplier } from "@/lib/followup/auth";
+import { actorLabel, getCabangStation, requireEditor, requireReplier } from "@/lib/followup/auth";
 import { cabangWriteBlocked } from "@/lib/followup/cabang";
 import { clientIp } from "@/lib/guess-limit";
 import {
   PackageError,
   applyReply,
+  findPackage,
   createCollective,
   createPackages,
   deletePackage,
@@ -105,6 +106,8 @@ export async function applyReplyAction(code: string, form: FormData): Promise<Re
     // Akses cabang: hanya mode remarks (remarks ditambahkan, bukan menimpa), dan dibatasi lajunya.
     if (role === "cabang") {
       if (src.mode !== "remarks") throw new PackageError("Cabang hanya bisa mengirim remarks dan evidence.");
+      // Hanya paket stasiun pilihannya.
+      if ((await findPackage(codeOf(code))).station !== (await getCabangStation())) throw new PackageError("Paket tidak ditemukan.");
       if (cabangWriteBlocked(clientIp(await headers()))) throw new PackageError("Terlalu banyak perubahan dalam waktu singkat. Coba lagi dalam beberapa menit.");
     }
     let titles: string[] = [];

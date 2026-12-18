@@ -1,4 +1,4 @@
-import { getRole } from "@/lib/followup/auth";
+import { getCabangStation, getRole } from "@/lib/followup/auth";
 import { buildItemsExcel } from "@/lib/followup/items-excel";
 import { readTracker } from "@/lib/followup/tracker";
 import { ID_PATTERN } from "@/lib/followup/types";
@@ -16,7 +16,11 @@ const text = (message: string, status: number) => new Response(message, { status
  * mengambil isinya dari tracker lalu menyusun berkas. Semua peran menu boleh mengekspor; tanpa nama/No. HP penumpang.
  */
 export async function POST(request: Request) {
-  if (!(await getRole())) return text("Tidak diizinkan.", 401);
+  const role = await getRole();
+  if (!role) return text("Tidak diizinkan.", 401);
+  // Akses cabang hanya boleh mengekspor case stasiun pilihannya.
+  const cabangStation = role === "cabang" ? await getCabangStation() : null;
+  if (role === "cabang" && !cabangStation) return text("Tidak diizinkan.", 401);
 
   // Permintaan lintas situs ditolak (pelindung CSRF tambahan di atas cookie SameSite).
   const origin = request.headers.get("origin");
@@ -46,7 +50,7 @@ export async function POST(request: Request) {
     const snap = await readTracker({ fresh: true });
     const byId = new Map(snap.items.map((i) => [i.id, i]));
     // Urutan mengikuti daftar di layar; ID yang sudah tidak ada di tracker dilewati.
-    const items = ids.flatMap((id) => (byId.has(id) ? [{ ...byId.get(id)!, history: "" }] : []));
+    const items = ids.flatMap((id) => (byId.has(id) && (!cabangStation || byId.get(id)!.station === cabangStation) ? [{ ...byId.get(id)!, history: "" }] : []));
     if (items.length === 0) return text("Tidak ada case yang cocok.", 404);
     const body = await buildItemsExcel(items);
     const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());

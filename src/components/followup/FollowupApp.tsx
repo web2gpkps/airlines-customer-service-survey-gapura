@@ -55,7 +55,7 @@ interface Filters {
 const EMPTY: Filters = { status: [], priority: [], klass: [], category: [], station: [], q: "", quick: null };
 const hasFilters = (f: Filters) => f.q.trim() !== "" || f.quick !== null || [f.status, f.priority, f.klass, f.category, f.station].some((a) => a.length);
 
-export function FollowupApp({ initial, role, backHref = "/" }: { initial: FollowupView; role: Role; backHref?: string }) {
+export function FollowupApp({ initial, role, station, backHref = "/" }: { initial: FollowupView; role: Role; station?: string; backHref?: string }) {
   const editable = canEdit(role);
   const isCabang = role === "cabang";
   const [view, setView] = useState(initial);
@@ -277,7 +277,7 @@ export function FollowupApp({ initial, role, backHref = "/" }: { initial: Follow
             <Image src="/logo-gapura.webp" alt="Gapura Airport Services" width={1052} height={569} priority className="h-10 w-auto shrink-0 sm:h-12" />
             <div className="h-10 w-px shrink-0 bg-line-strong" aria-hidden />
             <div className="min-w-0">
-              <p className="eyebrow">Index CSS Airline · {ROLE_LABEL[role]}</p>
+              <p className="eyebrow">Index CSS Airline · {isCabang && station ? `Cabang ${station}` : ROLE_LABEL[role]}</p>
               <h1 className="text-lg leading-tight font-extrabold tracking-tight text-ink sm:text-2xl">Tindak lanjut feedback</h1>
             </div>
           </div>
