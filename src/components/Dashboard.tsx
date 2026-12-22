@@ -14,6 +14,7 @@ import { SEGMENT_META } from "@/lib/survey-config";
 import { MultiSelect } from "./MultiSelect";
 import { PresentationMode } from "./PresentationMode";
 import { SegmentView } from "./SegmentView";
+import { CABANG_EXPORT_ENABLED } from "@/lib/cabang-akses";
 import { ExportDialog } from "./ExportDialog";
 import { ShareDialog } from "./ShareDialog";
 import { BranchShareDialog } from "./BranchShareDialog";
@@ -104,7 +105,7 @@ export function Dashboard({ data, variant = "main", targets, branchCode, shareOr
               <span className="hidden lg:inline">{refreshing ? "Memuat…" : "Muat ulang"}</span>
             </button>}
             <button onClick={startPresenting} aria-label="Mulai mode presentasi" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong bg-card px-3 text-sm font-semibold text-ink transition-colors hover:border-ink-2"><Presentation aria-hidden className="size-4" /> <span className="hidden sm:inline">Presentasi</span></button>
-            <button onClick={() => setDialog("export")} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong bg-card px-3 text-sm font-semibold text-ink transition-colors hover:border-ink-2"><Download aria-hidden className="size-4" /> Export</button>
+            {(!isBranch || CABANG_EXPORT_ENABLED) && <button onClick={() => setDialog("export")} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong bg-card px-3 text-sm font-semibold text-ink transition-colors hover:border-ink-2"><Download aria-hidden className="size-4" /> Export</button>}
             {variant === "cabang" && branchCode && <button type="button" onClick={() => setPickStation(true)} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-crit px-3.5 text-sm font-semibold text-white transition-colors hover:bg-crit/85"><ListChecks aria-hidden className="size-4" /> Tindak Lanjut</button>}
             {variant === "main" && shareAccess !== "denied" && <button onClick={() => (shareAccess === "open" ? setDialog("share") : setPinFor("share"))} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition-colors hover:bg-brand-deep"><Share2 aria-hidden className="size-4" /> Bagikan</button>}
             {variant === "main" && shareAccess === "open" && <Link href="/akses-cabang" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-brand bg-card px-3.5 text-sm font-semibold text-brand transition-colors hover:bg-brand-wash"><Users aria-hidden className="size-4" /> Share Akses Cabang</Link>}
