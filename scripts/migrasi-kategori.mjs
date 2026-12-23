@@ -146,7 +146,7 @@ export const jalankan = ({ tulis = false, keluaran, bacaSheet = sheetGoogle }) =
         path.join(keluaran, "daftar-perubahan.json"),
         JSON.stringify(
           {
-            diubah: ubah.map((r) => ({ id: r.it.id, lama: r.it.klass, baru: r.usulan })),
+            diubah: ubah.map((r) => ({ id: r.it.id, row: r.it.row, responseId: r.it.responseId, lama: r.it.klass, baru: r.usulan })),
             dipindah: pindah.map((r) => r.id),
             dikeluarkan: apresiasi.keluar.map((i) => ({ id: i.id, row: i.row, cells: snap.cells.get(i.row) })),
           },
@@ -168,6 +168,7 @@ export const jalankan = ({ tulis = false, keluaran, bacaSheet = sheetGoogle }) =
       dikeluarkan = hapus.length;
     }
 
+    const ditahan = [...apresiasi.ditahan].flatMap(([id, alasan]) => rows.filter((r) => r.it.id === id).map(() => alasan));
     return {
       mode: tulis ? "TULIS" : "pratinjau (hanya baca)",
       jumlahCase: rows.length,
@@ -175,8 +176,9 @@ export const jalankan = ({ tulis = false, keluaran, bacaSheet = sheetGoogle }) =
       labelUsulan: count(rows.map((r) => r.usulan || "(tidak ditemukan)")),
       tindakan: count(rows.map((r) => r.aksi)),
       apresiasiDikeluarkan: apresiasi.keluar.length,
-      apresiasiDitahan: apresiasi.ditahan.size,
-      alasanDitahan: count([...apresiasi.ditahan.values()]),
+      // Dihitung per baris, supaya ID ganda tidak terhitung sekali.
+      apresiasiDitahan: ditahan.length,
+      alasanDitahan: count(ditahan),
       googleSheet: apresiasi.sheet,
       pernahDiubahManual: rows.filter((r) => r.manual).length,
       pindahDariApresiasi: count(pindah.map((r) => r.klass)),
@@ -190,30 +192,35 @@ export const jalankan = ({ tulis = false, keluaran, bacaSheet = sheetGoogle }) =
 /**
  * Kembalikan hasil mode tulis. Label dikembalikan bila masih sama dengan yang ditulis skrip. Case pindahan dikosongkan
  * hanya bila belum disentuh siapa pun; yang sudah dikerjakan dibiarkan dan dilaporkan. Case yang dikeluarkan ke Apresiasi
- * ditulis kembali utuh, kecuali ID-nya sudah ada lagi di tracker.
+ * ditulis kembali utuh; bila ID-nya sudah ada lagi dengan isi berbeda, tidak ditimpa dan dilaporkan.
  */
 export const batalkan = ({ folder }) =>
   denganPenjaga(true, async () => {
     const daftar = JSON.parse(readFileSync(path.join(folder, "daftar-perubahan.json"), "utf8"));
     const snap = await readTracker({ fresh: true });
-    const byId = new Map(snap.items.map((i) => [i.id, i]));
+    // Dicocokkan per baris + ID jawaban: dua case bisa ber-ID sama.
+    const perBaris = new Map(snap.items.map((i) => [`${i.row}:${i.responseId}`, i]));
     const writes = [];
     let labelKembali = 0;
+    const labelTidakKembali = [];
     for (const d of daftar.diubah) {
-      const it = byId.get(d.id);
-      if (it?.klass !== d.baru) continue;
+      const it = perBaris.get(`${d.row}:${d.responseId}`);
+      if (it?.klass === d.lama) continue;
+      if (it?.klass !== d.baru) {
+        labelTidakKembali.push(`${d.id} (baris ${d.row})`);
+        continue;
+      }
       writes.push({ row: it.row, col: "Klasifikasi", value: d.lama });
       labelKembali++;
     }
     let dikosongkan = 0;
     const kosongkan = [];
     const sudahDikerjakan = [];
-    for (const id of daftar.dipindah) {
-      const it = byId.get(id);
-      if (!it) continue;
+    const pindahan = new Set(daftar.dipindah);
+    for (const it of snap.items.filter((i) => pindahan.has(i.id))) {
       const utuh = it.note.startsWith("Dipindahkan dari Apresiasi") && it.status === "Dalam pemantauan" && it.updatedBy === "Sistem" && !it.history && !it.action && !it.evidence;
       if (!utuh) {
-        sudahDikerjakan.push(id);
+        sudahDikerjakan.push(`${it.id} (baris ${it.row})`);
         continue;
       }
       kosongkan.push({ row: it.row, values: kosong() });
@@ -224,17 +231,23 @@ export const batalkan = ({ folder }) =>
 
     // Kembalikan case yang dikeluarkan: ke baris asalnya bila masih kosong, selain itu di akhir tabel.
     const kini = await readTracker({ fresh: true });
-    const ada = new Set(kini.items.map((i) => i.id));
+    const utuhnya = (cells) => JSON.stringify(kosong().map((v, i) => cells?.[i] ?? v));
+    const tidakDikembalikan = [];
     // Mulai di bawah semua baris asal, supaya case yang tergeser tidak menempati baris asal case berikutnya.
     let akhir = Math.max(kini.nextRow, ...(daftar.dikeluarkan ?? []).map((d) => d.row + 1));
     const pulih = [];
     for (const d of daftar.dikeluarkan ?? []) {
-      if (ada.has(d.id)) continue;
+      const ada = kini.items.filter((i) => i.id === d.id);
+      if (ada.length) {
+        // Isi sama = tidak pernah dikeluarkan atau sudah dipulihkan. Selain itu jangan ditimpa, tetapi dilaporkan.
+        if (!ada.some((i) => utuhnya(kini.cells.get(i.row)) === utuhnya(d.cells))) tidakDikembalikan.push(`${d.id} (baris ${d.row})`);
+        continue;
+      }
       const row = kini.cells.has(d.row) ? akhir++ : d.row;
       pulih.push({ row, values: kosong().map((v, i) => d.cells[i] ?? v) });
     }
     await chunks(pulih, 100, writeRows);
-    return { labelKembali, dikosongkan, dikembalikan: pulih.length, sudahDikerjakan };
+    return { labelKembali, labelTidakKembali, dikosongkan, dikembalikan: pulih.length, tidakDikembalikan, sudahDikerjakan };
   });
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
