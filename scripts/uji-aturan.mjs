@@ -67,6 +67,29 @@ for (const field of ["improve", "saran"])
   for (const [harus, list] of Object.entries(DUA_KOLOM)) for (const t of list) cek(`${field} ${JSON.stringify(t)}`, baca(t, field), harus);
 cek("pengecualian tetap dibaca", baca("tidak ada yang perlu diperbaiki selain toilet", "improve") === "apresiasi", false);
 
+// Temuan Reviewer (putaran 2): kalimat persis + variasi pola, di kedua kolom (argumen kolom sudah tidak ada).
+const PUTARAN2 = {
+  keluhan: [
+    "Antriannya panjang banget", "Dipersulit saat check in", "Gate berubah tanpa pemberitahuan", "Dompet saya raib",
+    "Petugas menghina saya", "Pelayanan dingin", "Pelayanannya biasa saja, tidak istimewa", "Kecepatan check in",
+    "antreannya sangat lama", "antrenya mengular", "The queue was very long", "kami dipingpong", "HP saya lenyap",
+    "Staf melecehkan penumpang", "Staff insulted me", "jadwal diubah tanpa info", "kami tidak diberitahu",
+    "Flight changed without any notice", "Sambutannya terasa dingin", "Nothing special", "Kebersihan toilet",
+    "Keramahan petugas", "Keluhan saya tidak ditanggapi dengan baik", "Keluhan saya belum ditangani", "Barang yang hilang belum kembali",
+    "tidak ada petugas yang membantu",
+  ],
+  apresiasi: [
+    "Tidak ada barang yang hilang", "Keluhan saya ditanggapi dengan baik", "tidak ada koper saya yang rusak",
+    "No bags were lost", "Kendala kami cepat diatasi dengan baik", "My complaint was handled well", "Pelayanannya istimewa",
+    "Kecepatan check in sangat baik", "Keluhan cepat ditanggapi",
+  ],
+  kosong: ["UA123", "GA 123", "QZ-7520", "10/10", "5", "8,5"],
+  saran: ["Mushola", "Colokan", "Ruang merokok", "tingkatkan kecepatan check in", "diperas"],
+};
+for (const [harus, list] of Object.entries(PUTARAN2))
+  for (const t of list) cek(JSON.stringify(t), baca(t), harus);
+for (const t of ["Budi", "Santi.", "UA123", "10/10"]) cek(`netral ${t}`, tentukanKategori({ nps: 9, lowCount: 0, suggestion: t }).kategori, null);
+
 // Urutan kategori, prioritas, tenggat
 const kat = (o) => {
   const r = tentukanKategori({ nps: 9, lowCount: 0, improve: "", suggestion: "", ...o });

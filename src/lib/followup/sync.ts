@@ -63,9 +63,11 @@ export function toNewRow(c: Candidate, override?: { klass: string; priority: "Ti
  * scripts/migrasi-kategori.mjs (backup, bisa dibatalkan), bukan otomatis. Isi SCREENING_BEFORE (YYYY-MM-DD) dengan tanggal kode ini dipasang di produksi.
  * Tidak ada tanggal bawaan: bila belum diisi atau salah format, SEMUA jawaban yang belum ada di tracker ditahan.
  */
-const screeningBefore = (): string | null => {
+export const screeningBefore = (): string | null => {
   const v = process.env.SCREENING_BEFORE?.trim() ?? "";
-  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T00:00:00Z`) : NaN;
+  // Tanggal mustahil (2026-99-99, 2026-02-30) ditolak: hasil baca ulang harus sama dengan yang ditulis.
+  return Number.isFinite(t) && new Date(t).toISOString().startsWith(v) ? v : null;
 };
 export const heldForScreening = (c: Candidate): boolean => {
   const batas = screeningBefore();
@@ -123,8 +125,8 @@ export async function syncTracker(opts: { minIntervalMs: number; fresh?: boolean
       .sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
     const toAppend = fresh.map((c) => toNewRow(c));
 
-    if (screeningBefore() === null && candidates.some((c) => heldForScreening(c) && !known.has(c.responseId)))
-      status.error = "SCREENING_BEFORE belum diisi: jawaban baru belum ditambahkan otomatis ke tindak lanjut.";
+    if (screeningBefore() === null)
+      status.error = "SCREENING_BEFORE belum diisi atau bukan tanggal sah (YYYY-MM-DD): jawaban baru belum ditambahkan otomatis ke tindak lanjut.";
 
     for (let i = 0; i < writes.length; i += 400) await writeCells(writes.slice(i, i + 400));
     for (let i = 0; i < toAppend.length; i += CHUNK) {

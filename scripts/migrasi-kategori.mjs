@@ -17,6 +17,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildCandidates } from "../src/lib/followup/candidates.ts";
 import { barisPindahan, labelBaru } from "../src/lib/followup/penerapan.ts";
+import { screeningBefore } from "../src/lib/followup/sync.ts";
 import { supabaseConfigured } from "../src/lib/followup/supabase-transport.ts";
 import { appendRows, call, readTracker, todayWib, writeCells } from "../src/lib/followup/tracker.ts";
 import { COLS } from "../src/lib/followup/types.ts";
@@ -54,6 +55,7 @@ async function denganPenjaga(bolehTulis, fn) {
 
 export const jalankan = ({ tulis = false, keluaran }) =>
   denganPenjaga(tulis, async () => {
+    if (process.env.SCREENING_BEFORE?.trim() && !screeningBefore()) throw new Error("SCREENING_BEFORE bukan tanggal sah (YYYY-MM-DD).");
     const copy = await readSurveyRows(SEGMENT_META.airline.sheet);
     if (!copy) throw new Error("Salinan data survei di Database kosong.");
     const segment = parseSegment("airline", copy.rows);
