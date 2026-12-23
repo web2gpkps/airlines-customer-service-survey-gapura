@@ -1,6 +1,8 @@
 // Terapkan aturan 3 kategori pada data lama:
 //   1. SEMUA case yang sudah ada (label lama maupun baru, termasuk yang pernah diubah manual): hanya kolom Klasifikasi yang diubah;
-//   2. jawaban di Apresiasi yang lolos aturan baru: dipindah ke tracker, tenggat dihitung dari tanggal dipindah.
+//   2. jawaban di Apresiasi yang lolos aturan baru: dipindah ke tracker, tenggat dihitung dari tanggal dipindah;
+//   3. case yang menurut aturan baru Apresiasi DAN belum dikerjakan: barisnya dikosongkan dari tracker (tampil di Apresiasi).
+//      Yang sudah disentuh (lihat tandaSudahDikerjakan, paket cabang, atau isian langsung di Google Sheet) tetap di tracker.
 // Tulisan masuk ke Supabase; Google Sheet diperbarui cermin yang sudah berjalan di produksi.
 //
 // Pratinjau (hanya baca, bawaan):
@@ -10,16 +12,17 @@
 // Batalkan (pakai folder hasil mode tulis):
 //   ... scripts/migrasi-kategori.mjs --batalkan=<folder> --konfirmasi=UBAH-KATEGORI
 //
-// SCREENING_BEFORE (YYYY-MM-DD) harus sama dengan yang dipakai di produksi.
+// SCREENING_BEFORE (YYYY-MM-DD) harus sama dengan yang dipakai di produksi; kosong = tanggal bawaan di sync.ts (sama dengan produksi).
 // Hasil (memuat komentar penumpang, jangan dibagikan atau di-commit): .data/migrasi-kategori/<waktu>/
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildCandidates } from "../src/lib/followup/candidates.ts";
-import { barisPindahan, labelBaru } from "../src/lib/followup/penerapan.ts";
+import { readPackages } from "../src/lib/followup/package-store.ts";
+import { barisPindahan, labelBaru, pilahApresiasi, tandaSudahDikerjakan } from "../src/lib/followup/penerapan.ts";
 import { screeningBefore } from "../src/lib/followup/sync.ts";
 import { supabaseConfigured } from "../src/lib/followup/supabase-transport.ts";
-import { appendRows, call, readTracker, todayWib, writeCells } from "../src/lib/followup/tracker.ts";
+import { appendRows, call, callGoogle, readTracker, todayWib, writeCells, writeRows } from "../src/lib/followup/tracker.ts";
 import { COLS } from "../src/lib/followup/types.ts";
 import { parseSegment } from "../src/lib/sheets.ts";
 import { SEGMENT_META } from "../src/lib/survey-config.ts";
@@ -42,7 +45,9 @@ async function denganPenjaga(bolehTulis, fn) {
   const asli = globalThis.fetch;
   globalThis.fetch = (url, init) => {
     const u = String(url);
-    const baca = (init?.method ?? "GET") === "GET" || /\/rpc\/(tk_read|sv_read)$/.test(u);
+    // Token Google (untuk membaca Sheet) diminta lewat POST; itu bukan tulisan data.
+    const token = /^https:\/\/(oauth2\.googleapis\.com\/token|www\.googleapis\.com\/oauth2\/)/.test(u);
+    const baca = token || (init?.method ?? "GET") === "GET" || /\/rpc\/(tk_read|sv_read)$/.test(u);
     if (!baca && !(bolehTulis && /\/rpc\/tk_apply$/.test(u))) throw new Error(`Permintaan tulis ditolak: ${new URL(u).pathname}`);
     return asli(url, init);
   };
@@ -53,7 +58,39 @@ async function denganPenjaga(bolehTulis, fn) {
   }
 }
 
-export const jalankan = ({ tulis = false, keluaran }) =>
+const tabB2c = () => process.env.TRACKER_TAB?.trim() || "B2C";
+const kosong = () => new Array(COLS.length).fill("");
+
+/** Isi Google Sheet (hanya baca), mulai baris 1. */
+async function sheetGoogle() {
+  const range = encodeURIComponent(`'${tabB2c()}'!A1:X`);
+  const j = await callGoogle(`/values:batchGet?ranges=${range}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
+  return j.valueRanges[0]?.values ?? [];
+}
+
+/**
+ * Case yang boleh dikeluarkan sekarang. Sheet juga diperiksa: isian yang diketik langsung di sana tidak ada di Database
+ * dan akan tertimpa kosong oleh cermin, jadi case seperti itu ditahan.
+ */
+async function pilah(snap, candidates, bacaSheet) {
+  const { packages } = await readPackages({ fresh: true });
+  const hasil = pilahApresiasi(snap, candidates, new Set(packages.flatMap((p) => p.ids)));
+  let sheet = "diperiksa";
+  try {
+    const diSheet = new Map((await bacaSheet()).map((r) => [String(r[0] ?? "").trim(), r]));
+    hasil.keluar = hasil.keluar.filter((it) => {
+      const cells = diSheet.get(it.id);
+      const alasan = cells ? tandaSudahDikerjakan(cells) : null;
+      if (alasan) hasil.ditahan.set(it.id, `di Google Sheet: ${alasan}`);
+      return !alasan;
+    });
+  } catch (e) {
+    sheet = `TIDAK bisa diperiksa: ${e.message}`;
+  }
+  return { ...hasil, sheet };
+}
+
+export const jalankan = ({ tulis = false, keluaran, bacaSheet = sheetGoogle }) =>
   denganPenjaga(tulis, async () => {
     if (process.env.SCREENING_BEFORE?.trim() && !screeningBefore()) throw new Error("SCREENING_BEFORE bukan tanggal sah (YYYY-MM-DD).");
     const copy = await readSurveyRows(SEGMENT_META.airline.sheet);
@@ -64,6 +101,8 @@ export const jalankan = ({ tulis = false, keluaran }) =>
     const comments = new Map(segment.responses.map((r) => [r.id, [r.comments.improve, r.comments.suggestion].filter(Boolean).join(" | ")]));
     const snap = await readTracker({ fresh: true });
     const label = labelBaru(snap.items, candidates);
+    const apresiasi = await pilah(snap, candidates, bacaSheet);
+    const idKeluar = new Set(apresiasi.keluar.map((i) => i.id));
 
     const rows = snap.items.map((it) => {
       const c = byId.get(it.responseId);
@@ -71,7 +110,7 @@ export const jalankan = ({ tulis = false, keluaran }) =>
       const manual = it.history.includes("· Klasifikasi:") || it.note.includes("Ditandai manual");
       let aksi = "ubah";
       if (!c) aksi = "lewati: jawaban survei tidak ditemukan";
-      else if (usulan === "Apresiasi") aksi = "putuskan pemilik: menurut aturan baru Apresiasi";
+      else if (usulan === "Apresiasi") aksi = idKeluar.has(it.id) ? "keluarkan ke Apresiasi" : `tetap di tracker (riwayat): ${apresiasi.ditahan.get(it.id)}`;
       else if (!label.has(it.id)) aksi = "tetap: label sudah sesuai";
       return { it, c, usulan, manual, aksi };
     });
@@ -96,20 +135,37 @@ export const jalankan = ({ tulis = false, keluaran }) =>
     const ubah = rows.filter((r) => r.aksi === "ubah");
     let ditulis = 0;
     let dipindah = 0;
-    if (tulis && (ubah.length || pindah.length)) {
+    let dikeluarkan = 0;
+    if (tulis && apresiasi.sheet !== "diperiksa") throw new Error(`Google Sheet ${apresiasi.sheet}. Tidak ada yang diubah.`);
+    if (tulis && (ubah.length || pindah.length || apresiasi.keluar.length)) {
       const range = encodeURIComponent("'" + (process.env.TRACKER_TAB?.trim() || "B2C") + "'!A1:X");
       const backup = await call(`/values:batchGet?ranges=${range}&valueRenderOption=UNFORMATTED_VALUE`);
       writeFileSync(path.join(keluaran, "backup-tracker.json"), JSON.stringify(backup), "utf8");
       // Daftar rencana disimpan SEBELUM menulis, supaya bisa dibatalkan walau berhenti di tengah jalan.
       writeFileSync(
         path.join(keluaran, "daftar-perubahan.json"),
-        JSON.stringify({ diubah: ubah.map((r) => ({ id: r.it.id, lama: r.it.klass, baru: r.usulan })), dipindah: pindah.map((r) => r.id) }, null, 2),
+        JSON.stringify(
+          {
+            diubah: ubah.map((r) => ({ id: r.it.id, lama: r.it.klass, baru: r.usulan })),
+            dipindah: pindah.map((r) => r.id),
+            dikeluarkan: apresiasi.keluar.map((i) => ({ id: i.id, row: i.row, cells: snap.cells.get(i.row) })),
+          },
+          null,
+          2,
+        ),
         "utf8",
       );
       await chunks(ubah.map((r) => ({ row: r.it.row, col: "Klasifikasi", value: r.usulan })), 400, writeCells);
       ditulis = ubah.length;
       await chunks(pindah, 150, appendRows);
       dipindah = pindah.length;
+      // Terakhir (baris pindahan sudah mengambil tempat di bawah). Dibaca ulang: yang baru saja dikerjakan orang tidak ikut.
+      const kini = await readTracker({ fresh: true });
+      const ulang = await pilah(kini, candidates, bacaSheet);
+      if (ulang.sheet !== "diperiksa") throw new Error(`Google Sheet ${ulang.sheet}. Belum ada case yang dikeluarkan.`);
+      const hapus = ulang.keluar.filter((i) => idKeluar.has(i.id)).map((i) => ({ row: i.row, values: kosong() }));
+      await chunks(hapus, 100, writeRows);
+      dikeluarkan = hapus.length;
     }
 
     return {
@@ -118,17 +174,23 @@ export const jalankan = ({ tulis = false, keluaran }) =>
       labelLama: count(rows.map((r) => r.it.klass)),
       labelUsulan: count(rows.map((r) => r.usulan || "(tidak ditemukan)")),
       tindakan: count(rows.map((r) => r.aksi)),
+      apresiasiDikeluarkan: apresiasi.keluar.length,
+      apresiasiDitahan: apresiasi.ditahan.size,
+      alasanDitahan: count([...apresiasi.ditahan.values()]),
+      googleSheet: apresiasi.sheet,
       pernahDiubahManual: rows.filter((r) => r.manual).length,
       pindahDariApresiasi: count(pindah.map((r) => r.klass)),
       ditulis,
       dipindah,
+      dikeluarkan,
       keluaran,
     };
   });
 
 /**
  * Kembalikan hasil mode tulis. Label dikembalikan bila masih sama dengan yang ditulis skrip. Case pindahan dikosongkan
- * hanya bila belum disentuh siapa pun; yang sudah dikerjakan dibiarkan dan dilaporkan.
+ * hanya bila belum disentuh siapa pun; yang sudah dikerjakan dibiarkan dan dilaporkan. Case yang dikeluarkan ke Apresiasi
+ * ditulis kembali utuh, kecuali ID-nya sudah ada lagi di tracker.
  */
 export const batalkan = ({ folder }) =>
   denganPenjaga(true, async () => {
@@ -144,6 +206,7 @@ export const batalkan = ({ folder }) =>
       labelKembali++;
     }
     let dikosongkan = 0;
+    const kosongkan = [];
     const sudahDikerjakan = [];
     for (const id of daftar.dipindah) {
       const it = byId.get(id);
@@ -153,11 +216,25 @@ export const batalkan = ({ folder }) =>
         sudahDikerjakan.push(id);
         continue;
       }
-      for (const col of COLS) writes.push({ row: it.row, col, value: "" });
+      kosongkan.push({ row: it.row, values: kosong() });
       dikosongkan++;
     }
     await chunks(writes, 400, writeCells);
-    return { labelKembali, dikosongkan, sudahDikerjakan };
+    await chunks(kosongkan, 100, writeRows);
+
+    // Kembalikan case yang dikeluarkan: ke baris asalnya bila masih kosong, selain itu di akhir tabel.
+    const kini = await readTracker({ fresh: true });
+    const ada = new Set(kini.items.map((i) => i.id));
+    let akhir = kini.nextRow;
+    const pulih = [];
+    for (const d of daftar.dikeluarkan ?? []) {
+      if (ada.has(d.id)) continue;
+      const row = kini.cells.has(d.row) ? akhir++ : d.row;
+      akhir = Math.max(akhir, row + 1);
+      pulih.push({ row, values: kosong().map((v, i) => d.cells[i] ?? v) });
+    }
+    await chunks(pulih, 100, writeRows);
+    return { labelKembali, dikosongkan, dikembalikan: pulih.length, sudahDikerjakan };
   });
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

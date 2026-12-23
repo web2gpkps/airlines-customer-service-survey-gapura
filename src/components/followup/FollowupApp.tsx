@@ -7,7 +7,7 @@ import { ArrowLeft, ChevronDown, FileDown, FileSpreadsheet, LogOut, RefreshCw, R
 import { logoutFollowup, syncNow } from "@/app/tindak-lanjut/actions";
 import { createCollectiveAction } from "@/app/tindak-lanjut/paket-actions";
 import {
-  filterClasses,
+  CLASSES,
   CATEGORIES,
   PRIORITIES,
   ROLE_LABEL,
@@ -489,7 +489,7 @@ export function FollowupApp({ initial, role, station, backHref = "/" }: { initia
                 />
               </div>
               <MultiSelect label="Prioritas" values={filters.priority} onChange={(v) => setF("priority", v)} allLabel="Semua prioritas" options={PRIORITIES.map((p) => ({ value: p, label: p }))} className="flex-1 basis-36 sm:max-w-44" />
-              <MultiSelect label="Klasifikasi" values={filters.klass} onChange={(v) => setF("klass", v)} allLabel="Semua klasifikasi" options={filterClasses(items).map((p) => ({ value: p, label: p }))} className="flex-1 basis-40 sm:max-w-56" />
+              <MultiSelect label="Klasifikasi" values={filters.klass} onChange={(v) => setF("klass", v)} allLabel="Semua klasifikasi" options={CLASSES.map((p) => ({ value: p, label: p }))} className="flex-1 basis-40 sm:max-w-56" />
               <MultiSelect label="Kategori" values={filters.category} onChange={(v) => setF("category", v)} allLabel="Semua kategori" options={CATEGORIES.map((p) => ({ value: p, label: p }))} className="flex-1 basis-40 sm:max-w-60" />
               <MultiSelect label="Bandara" values={filters.station} onChange={(v) => setF("station", v)} allLabel="Semua bandara" options={options.stations.map((s) => ({ value: s, label: s }))} className="flex-1 basis-36 sm:max-w-44" />
               <div className="flex min-h-10 items-center gap-3 sm:ml-auto">
@@ -572,7 +572,7 @@ export function FollowupApp({ initial, role, station, backHref = "/" }: { initia
                 sort={sort}
                 initial={screenExport}
                 screen={screenExport}
-                classes={filterClasses(items)}
+                classes={[...CLASSES]}
                 categories={CATEGORIES}
                 extra={{ label: "Maskapai", allLabel: "Semua maskapai", options: options.airlines.map((s) => ({ value: s, label: s })), get: (i) => i.airline }}
                 searchText={searchText}

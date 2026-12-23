@@ -165,6 +165,8 @@ export function parseRow(rowNumber: number, c: unknown[]): FollowupItem {
 
 export interface TrackerSnapshot {
   items: FollowupItem[];
+  /** Isi sel mentah per nomor baris (hanya baris ber-ID). */
+  cells: Map<number, unknown[]>;
   schemaReady: boolean;
   nextRow: number;
   fetchedAt: number;
@@ -185,6 +187,7 @@ export async function readTracker(opts: { fresh?: boolean } = {}): Promise<Track
   const json = await call<{ valueRanges: { values?: unknown[][] }[] }>(`/values:batchGet?${url}`);
 
   const items: FollowupItem[] = [];
+  const raw = new Map<number, unknown[]>();
   let nextRow = 3;
   const [header = [], ...body] = json.valueRanges[0]?.values ?? [];
   const schemaReady = str(header[FIRST_SYSTEM_COL]) === COLS[FIRST_SYSTEM_COL] && str(header[COL["Link Evidence"]]) === "Link Evidence";
@@ -192,9 +195,10 @@ export async function readTracker(opts: { fresh?: boolean } = {}): Promise<Track
     const rowNumber = i + 3;
     if (!str(cells[COL["ID / Submission ID"]]).trim()) return;
     items.push(parseRow(rowNumber, cells));
+    raw.set(rowNumber, cells);
     nextRow = rowNumber + 1;
   });
-  return (snapshot = { items, schemaReady, nextRow, fetchedAt: Date.now() });
+  return (snapshot = { items, cells: raw, schemaReady, nextRow, fetchedAt: Date.now() });
 }
 
 /* ---------- tulis ---------- */
@@ -328,6 +332,14 @@ export async function writeCells(writes: CellWrite[]): Promise<void> {
   const formulas = writes.filter((w) => w.formula);
   if (plain.length) await call("/values:batchUpdate", { method: "POST", body: { valueInputOption: "RAW", data: toData(plain) } });
   if (formulas.length) await call("/values:batchUpdate", { method: "POST", body: { valueInputOption: "USER_ENTERED", data: toData(formulas) } });
+  clearTrackerCache();
+}
+
+/** Ganti seluruh isi baris A..X. Satu baris = satu operasi, jadi tidak ada baris yang tertulis setengah. */
+export async function writeRows(rows: { row: number; values: (string | number | boolean)[] }[]): Promise<void> {
+  if (!rows.length) return;
+  const data = rows.map((r) => ({ range: `'${SHEET_TAB}'!A${r.row}:${LAST_COL_LETTER}${r.row}`, values: [r.values] }));
+  await call("/values:batchUpdate", { method: "POST", body: { valueInputOption: "RAW", data } });
   clearTrackerCache();
 }
 

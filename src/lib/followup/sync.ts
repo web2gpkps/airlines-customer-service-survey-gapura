@@ -60,11 +60,13 @@ export function toNewRow(c: Candidate, override?: { klass: string; priority: "Ti
 
 /**
  * Jawaban sebelum aturan 3 kategori berlaku yang belum ada di tracker dulu dibaca apresiasi. Pemindahannya lewat
- * scripts/migrasi-kategori.mjs (backup, bisa dibatalkan), bukan otomatis. Isi SCREENING_BEFORE (YYYY-MM-DD) dengan tanggal kode ini dipasang di produksi.
- * Tidak ada tanggal bawaan: bila belum diisi atau salah format, SEMUA jawaban yang belum ada di tracker ditahan.
+ * scripts/migrasi-kategori.mjs (backup, bisa dibatalkan), bukan otomatis. Batasnya env SCREENING_BEFORE (YYYY-MM-DD);
+ * bila kosong dipakai tanggal deploy aturan ini. Env yang terisi menang; bila salah format, SEMUA jawaban yang belum ada
+ * di tracker ditahan.
  */
+export const SCREENING_BEFORE_BAWAAN = "2026-12-23";
 export const screeningBefore = (): string | null => {
-  const v = process.env.SCREENING_BEFORE?.trim() ?? "";
+  const v = process.env.SCREENING_BEFORE?.trim() || SCREENING_BEFORE_BAWAAN;
   const t = /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T00:00:00Z`) : NaN;
   // Tanggal mustahil (2026-99-99, 2026-02-30) ditolak: hasil baca ulang harus sama dengan yang ditulis.
   return Number.isFinite(t) && new Date(t).toISOString().startsWith(v) ? v : null;
@@ -126,7 +128,7 @@ export async function syncTracker(opts: { minIntervalMs: number; fresh?: boolean
     const toAppend = fresh.map((c) => toNewRow(c));
 
     if (screeningBefore() === null)
-      status.error = "SCREENING_BEFORE belum diisi atau bukan tanggal sah (YYYY-MM-DD): jawaban baru belum ditambahkan otomatis ke tindak lanjut.";
+      status.error = "SCREENING_BEFORE bukan tanggal sah (YYYY-MM-DD): jawaban baru belum ditambahkan otomatis ke tindak lanjut.";
 
     for (let i = 0; i < writes.length; i += 400) await writeCells(writes.slice(i, i + 400));
     for (let i = 0; i < toAppend.length; i += CHUNK) {

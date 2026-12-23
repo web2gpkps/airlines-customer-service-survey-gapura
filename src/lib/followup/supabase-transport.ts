@@ -165,7 +165,7 @@ export const autoTarget = (cells: Row): number | "" => {
 };
 
 /** Baris "Rendah" lama memakai 14 hari; nilai itu juga masih dianggap otomatis. */
-const isAutoTarget = (cells: Row): boolean => {
+export const isAutoTarget = (cells: Row): boolean => {
   const d = cells[COL_DATE];
   return cells[SERIAL_AUTO_COL] === autoTarget(cells) || (cells[COL_PRIORITY] === "Rendah" && typeof d === "number" && cells[SERIAL_AUTO_COL] === d + 14);
 };

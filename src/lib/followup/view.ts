@@ -1,10 +1,11 @@
 import { getDashboardData } from "../sheets";
 import { appreciationSummary, buildCandidates } from "./candidates";
 import { heldForScreening, lastSync, syncDisabled } from "./sync";
-import { barisPindahan, labelBaru } from "./penerapan";
+import { barisPindahan, labelBaru, pilahApresiasi } from "./penerapan";
 import { pratinjauAktif } from "./pratinjau";
 import type { PackageSummary } from "./package-core";
 import { listSummaries } from "./package-service";
+import { readPackages } from "./package-store";
 import { parseRow, readTracker, rowValues, todayWib } from "./tracker";
 import type { AppreciationItem, FollowupItem } from "./types";
 
@@ -54,7 +55,10 @@ export async function loadView(opts: { forCabang?: boolean; station?: string } =
   if (pratinjau) {
     const label = labelBaru(snap.items, candidates);
     const pindah = barisPindahan(snap.items, candidates, todayWib()).map((r, i) => parseRow(snap.nextRow + i, rowValues(r)));
-    semua = [...snap.items.map((i) => ({ ...i, klass: label.get(i.id) ?? i.klass })), ...pindah];
+    // Daftar paket gagal dibaca = tidak ada yang dikeluarkan (kalau ragu, tetap di tracker).
+    const paket = await readPackages().catch(() => null);
+    const keluar = new Set(paket ? pilahApresiasi(snap, candidates, new Set(paket.packages.flatMap((p) => p.ids))).keluar.map((i) => i.id) : []);
+    semua = [...snap.items.filter((i) => !keluar.has(i.id)).map((i) => ({ ...i, klass: label.get(i.id) ?? i.klass })), ...pindah];
   }
   const tracked = new Set(semua.filter((i) => i.responseId).map((i) => i.responseId));
 

@@ -29,9 +29,6 @@ export const LEGACY_CLASSES = [
   "Saran + Rekomendasi Rendah",
 ] as const;
 export const ALL_CLASSES: string[] = [...CLASSES, ...LEGACY_CLASSES];
-/** Pilihan filter: tiga kategori, ditambah label lama yang masih ada di data. */
-export const filterClasses = (items: { klass: string }[]): string[] =>
-  ALL_CLASSES.filter((k) => (CLASSES as readonly string[]).includes(k) || items.some((i) => i.klass === k));
 
 /** Rumus Target Selesai milik sistem untuk satu baris sheet. */
 export const targetFormula = (row: number): string => `=B${row}+IF(E${row}="Tinggi",3,IF(E${row}="Rendah",30,14))`;
