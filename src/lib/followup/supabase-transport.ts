@@ -12,7 +12,8 @@
  *
  * Aman: hanya server yang memegang kunci Supabase (sb_secret_...); semua fungsi dan tabel tertutup untuk anon/authenticated.
  */
-import { COL } from "./types";
+import { COL, TARGET_DAYS, type Priority } from "./types";
+import { PESAN_PRATINJAU, pratinjauAktif } from "./pratinjau";
 
 type Cell = string | number | boolean;
 type Row = Cell[];
@@ -45,6 +46,8 @@ export function __setSupabaseRpc(fn: TestRpc | null): void {
 }
 
 export async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  // Pratinjau lokal: hanya dua fungsi baca yang boleh.
+  if (pratinjauAktif() && name !== "tk_read" && name !== "sv_read") throw new Error(PESAN_PRATINJAU);
   if (testRpc) return (await testRpc(name, args)) as T;
   let lastStatus = 0;
   let lastText = "";
@@ -155,10 +158,16 @@ function trimRow(cells: Row): Row {
   return n === cells.length ? cells : cells.slice(0, n);
 }
 
-/** Target Selesai bawaan: tanggal survei + 3 hari (Tinggi) atau 14 hari. Sama dengan rumus di Google Sheet. */
+/** Target Selesai bawaan: tanggal survei + 3 (Tinggi), 14 (Sedang), atau 30 hari (Rendah). Sama dengan rumus di Google Sheet. */
 export const autoTarget = (cells: Row): number | "" => {
   const d = cells[COL_DATE];
-  return typeof d === "number" ? d + (cells[COL_PRIORITY] === "Tinggi" ? 3 : 14) : "";
+  return typeof d === "number" ? d + (TARGET_DAYS[cells[COL_PRIORITY] as Priority] ?? TARGET_DAYS.Sedang) : "";
+};
+
+/** Baris "Rendah" lama memakai 14 hari; nilai itu juga masih dianggap otomatis. */
+const isAutoTarget = (cells: Row): boolean => {
+  const d = cells[COL_DATE];
+  return cells[SERIAL_AUTO_COL] === autoTarget(cells) || (cells[COL_PRIORITY] === "Rendah" && typeof d === "number" && cells[SERIAL_AUTO_COL] === d + 14);
 };
 
 /* ---------- operasi ---------- */
@@ -226,7 +235,7 @@ async function writeRanges(data: { range: string; values: Row[] }[], userEntered
       // Rumus Target Selesai milik sistem: hitung nilainya di sini (Google Sheet akan menghitungnya sendiri).
       if (userEntered && isB2c) {
         vals.forEach((v, k) => {
-          if (typeof v === "string" && /^=B\d+\+IF\(E\d+="Tinggi",3,14\)$/.test(v)) {
+          if (typeof v === "string" && /^=B\d+\+IF\(E\d+="Tinggi",3,IF\(E\d+="Rendah",30,14\)\)$/.test(v)) {
             const staged = [...(copy.rows.get(rowNo) ?? [])];
             vals[k] = autoTarget(staged);
           }
@@ -244,7 +253,7 @@ async function writeRanges(data: { range: string; values: Row[] }[], userEntered
       if (info.explicitK) continue;
       const now = copy.rows.get(rowNo) ?? [];
       if (info.before[COL_DATE] === now[COL_DATE] && info.before[COL_PRIORITY] === now[COL_PRIORITY]) continue;
-      if (info.before[SERIAL_AUTO_COL] !== autoTarget(info.before)) continue; // target diisi tangan: biarkan
+      if (!isAutoTarget(info.before)) continue; // target diisi tangan: biarkan
       const next = autoTarget(now);
       spliceLocal(copy, rowNo, SERIAL_AUTO_COL, [next]);
       ops.push({ op: "set", tab, row: rowNo, col: SERIAL_AUTO_COL + 1, rows: [[next]] });

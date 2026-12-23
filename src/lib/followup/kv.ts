@@ -2,6 +2,8 @@
  * Penyimpanan kunci-nilai kecil untuk penjaga sinkronisasi (gerbang waktu dan kunci). Memakai Upstash Redis yang sama
  * dengan link cabang bila ada; tanpa itu (pengembangan lokal) memakai memori proses.
  */
+import { pratinjauAktif } from "./pratinjau";
+
 const PREFIX = "airline:followup:";
 
 const mem = (globalThis as unknown as { __followupKv?: Map<string, { v: string; exp: number }> });
@@ -10,7 +12,7 @@ const memory = (mem.__followupKv ??= new Map());
 function upstash(): { url: string; token: string } | null {
   const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-  return url && token ? { url: url.replace(/\/$/, ""), token } : null;
+  return url && token && !pratinjauAktif() ? { url: url.replace(/\/$/, ""), token } : null;
 }
 
 async function command(...args: (string | number)[]): Promise<unknown> {

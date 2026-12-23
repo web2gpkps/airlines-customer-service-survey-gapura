@@ -1,3 +1,4 @@
+import { PESAN_PRATINJAU, pratinjauAktif } from "./followup/pratinjau";
 import { randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -41,6 +42,7 @@ interface Store {
 
 function upstashStore(url: string, token: string): Store {
   const call = async (path: string, body: unknown): Promise<unknown> => {
+    if (pratinjauAktif()) throw new ShareStoreError(PESAN_PRATINJAU);
     let lastError: unknown;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {

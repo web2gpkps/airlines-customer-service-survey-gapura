@@ -8,8 +8,10 @@ import { AGATHA_NAME, AGATHA_SESSION_MS, CABANG_COOKIE, FOLLOWUP_COOKIE, FOLLOWU
 import { appendRemark, cabangWriteBlocked } from "@/lib/followup/cabang";
 import { buildSummary } from "@/lib/followup/classify";
 import { syncTracker, toNewRow, type SyncStatus } from "@/lib/followup/sync";
-import { ConflictError, ValidationError, appendRows, readTracker, updateItem, validatePatch } from "@/lib/followup/tracker";
-import { CLASSES, ID_PATTERN, type FollowupItem } from "@/lib/followup/types";
+import { ConflictError, ValidationError, appendRows, readTracker, updateItem, validatePatch, todayWib } from "@/lib/followup/tracker";
+import { PRIORITAS_KATEGORI } from "@/lib/followup/baca-teks";
+import { PESAN_PRATINJAU, pratinjauAktif } from "@/lib/followup/pratinjau";
+import { CLASSES, ID_PATTERN, TARGET_DAYS, type FollowupItem } from "@/lib/followup/types";
 import { clientIp } from "@/lib/guess-limit";
 import { getDashboardData } from "@/lib/sheets";
 import { safeEqual, signSession } from "@/lib/session";
@@ -162,6 +164,7 @@ export async function getItemDetail(responseId: string, id: string): Promise<Ite
 export async function promoteResponse(responseId: string, klass: string): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
     const role = await requireEditor();
+    if (pratinjauAktif()) return { ok: false, error: PESAN_PRATINJAU };
     if (!(CLASSES as readonly string[]).includes(klass)) return { ok: false, error: "Klasifikasi tidak dikenal." };
     const data = await getDashboardData();
     const snap = await readTracker({ fresh: true });
@@ -179,9 +182,11 @@ export async function promoteResponse(responseId: string, klass: string): Promis
       lowItems: detail.lowItems,
     };
     const built = buildSummary({ ...input, klass: klass as (typeof CLASSES)[number] }, { force: true });
-    const high = klass === "Indikasi Kendala";
-    const row = toNewRow(c, { klass, priority: high ? "Tinggi" : "Sedang", summary: built.summary, quote: built.quote, category: c.category });
-    await appendRows([{ ...row, note: `Ditandai manual oleh ${await actorLabel(role)} (sistem membacanya sebagai apresiasi).` }]);
+    const priority = PRIORITAS_KATEGORI[klass as (typeof CLASSES)[number]];
+    const row = toNewRow(c, { klass, priority, summary: built.summary, quote: built.quote, category: c.category });
+    // Tenggat case yang dipindah dari Apresiasi dihitung sejak tanggal dipindah, bukan tanggal survei.
+    const target = new Date(Date.parse(`${todayWib()}T00:00:00Z`) + TARGET_DAYS[priority] * 86_400_000).toISOString().slice(0, 10);
+    await appendRows([{ ...row, target, note: `Ditandai manual oleh ${await actorLabel(role)} (sistem membacanya sebagai apresiasi).` }]);
     return { ok: true, id: row.id };
   } catch (err) {
     if (err instanceof Error && err.message === "Tidak berwenang mengubah data.") return { ok: false, error: err.message };

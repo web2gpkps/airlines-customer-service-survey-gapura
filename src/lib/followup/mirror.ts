@@ -10,13 +10,13 @@
  *   jauh di bawah kuota Google (60 tulis per menit); kunci (lease), jeda minimum, backoff bila gagal, dan jatah harian
  *   diatur di Supabase (tk_sync_acquire/tk_sync_finish).
  * - Kolom rumus tidak pernah ditimpa dengan nilai: Target Selesai ditulis sebagai rumus selama nilainya masih otomatis
- *   (tanggal survei + 3/14 hari); target yang diisi tangan ditulis sebagai angka. Tab Rekap berisi rumus dan tidak disentuh.
+ *   (tanggal survei + 3/14/30 hari); target yang diisi tangan ditulis sebagai angka. Tab Rekap berisi rumus dan tidak disentuh.
  * - Supabase menang: bila Sheet diubah tangan pada baris yang juga berubah di aplikasi, isian Sheet tertimpa.
  */
 import { randomUUID } from "node:crypto";
 import { callGoogle, formatNewRows } from "./tracker";
 import { autoTarget, rpc, tabRev } from "./supabase-transport";
-import { COL, COLS } from "./types";
+import { COL, COLS, targetFormula } from "./types";
 
 type Cell = string | number | boolean;
 type Row = Cell[];
@@ -89,7 +89,7 @@ async function pushRows(tab: string, rows: Pending[], known: Map<string, { id: n
       raw.push({ range: `${q(tab)}!A${row}:${colLetter(K - 1)}${row}`, values: [pad(cells, 0, K)] });
       const target = cells[K];
       if (target !== "" && target !== undefined && target === autoTarget(cells)) {
-        formulas.push({ range: `${q(tab)}!${colLetter(K)}${row}`, values: [[`=B${row}+IF(E${row}="Tinggi",3,14)`]] });
+        formulas.push({ range: `${q(tab)}!${colLetter(K)}${row}`, values: [[targetFormula(row)]] });
       } else {
         raw.push({ range: `${q(tab)}!${colLetter(K)}${row}`, values: [[target ?? ""]] });
       }

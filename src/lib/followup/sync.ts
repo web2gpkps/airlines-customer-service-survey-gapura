@@ -15,6 +15,7 @@ import { randomBytes } from "node:crypto";
 import { clearSheetCache, getDashboardData } from "../sheets";
 import { buildCandidates, type Candidate } from "./candidates";
 import { release, setIfAbsent } from "./kv";
+import { pratinjauAktif } from "./pratinjau";
 import { appendRows, ensureSchema, readTracker, writeCells, type CellWrite, type NewRow } from "./tracker";
 import { APPRECIATION, CATEGORIES, ID_PREFIX } from "./types";
 
@@ -30,7 +31,7 @@ export interface SyncStatus {
 const g = globalThis as unknown as { __followupSync?: SyncStatus };
 export const lastSync = (): SyncStatus | null => g.__followupSync ?? null;
 
-export const syncDisabled = (): boolean => process.env.TRACKER_SYNC_DISABLED === "1";
+export const syncDisabled = (): boolean => process.env.TRACKER_SYNC_DISABLED === "1" || pratinjauAktif();
 
 const CHUNK = 150;
 
@@ -56,6 +57,13 @@ export function toNewRow(c: Candidate, override?: { klass: string; priority: "Ti
     systemClass: cls.klass ?? APPRECIATION,
   };
 }
+
+/**
+ * Jawaban sebelum aturan 3 kategori berlaku yang belum ada di tracker dulu dibaca apresiasi. Pemindahannya lewat
+ * scripts/migrasi-kategori.mjs (backup, bisa dibatalkan), bukan otomatis. Samakan SCREENING_BEFORE dengan tanggal kode ini dipasang di produksi.
+ */
+const screeningBefore = (): string => process.env.SCREENING_BEFORE?.trim() || "2026-12-23";
+export const heldForScreening = (c: Candidate): boolean => c.classification.needsFollowup && c.date < screeningBefore();
 
 /**
  * Jalankan satu putaran sinkronisasi bila gerbang waktu terbuka.
@@ -104,7 +112,7 @@ export async function syncTracker(opts: { minIntervalMs: number; fresh?: boolean
 
     // 2. Jawaban baru yang perlu ditindaklanjuti dan belum ada di tracker.
     const fresh = candidates
-      .filter((c) => c.classification.needsFollowup && c.date && !known.has(c.responseId))
+      .filter((c) => c.classification.needsFollowup && c.date && !heldForScreening(c) && !known.has(c.responseId))
       .sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
     const toAppend = fresh.map((c) => toNewRow(c));
 

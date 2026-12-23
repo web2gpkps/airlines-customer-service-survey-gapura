@@ -7,7 +7,7 @@ import { ArrowLeft, ChevronDown, FileDown, FileSpreadsheet, LogOut, RefreshCw, R
 import { logoutFollowup, syncNow } from "@/app/tindak-lanjut/actions";
 import { createCollectiveAction } from "@/app/tindak-lanjut/paket-actions";
 import {
-  ALL_CLASSES,
+  filterClasses,
   CATEGORIES,
   PRIORITIES,
   ROLE_LABEL,
@@ -271,6 +271,11 @@ export function FollowupApp({ initial, role, station, backHref = "/" }: { initia
 
   return (
     <div className="min-h-dvh">
+      {view.pratinjau && (
+        <p role="status" className="border-b border-line bg-warn-wash px-4 py-2 text-center text-sm font-semibold text-warn">
+          Pratinjau lokal aturan baru. Kategori dan perpindahan dari Apresiasi hanya dihitung di layar; tidak ada yang disimpan.
+        </p>
+      )}
       <header className="runway border-b border-line md:sticky md:top-0 md:z-30">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-4 px-4 pt-5 pb-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-4 sm:gap-5">
@@ -421,23 +426,22 @@ export function FollowupApp({ initial, role, station, backHref = "/" }: { initia
           </summary>
           <div className="mt-3 grid gap-5 pb-2 text-sm text-ink-2 lg:grid-cols-2">
             <div>
-              <p className="font-semibold text-ink">Perlu ditindaklanjuti bila salah satu terpenuhi</p>
-              <ul className="mt-1.5 list-disc space-y-1 pl-5">
-                <li>Index jawaban di bawah 4,50 (rata-rata semua butir dari satu responden)</li>
-                <li>Teks kritik atau saran berisi keluhan</li>
-                <li>Skor rekomendasi 6 atau kurang</li>
-                <li>Ada kritik atau saran di kolom &quot;perlu diperbaiki&quot; atau saran tambahan</li>
-              </ul>
-              <p className="mt-2 text-muted">Selain itu dibaca apresiasi dan masuk tab Apresiasi. Bila salah baca, buka jawabannya lalu jadikan tindak lanjut.</p>
+              <p className="font-semibold text-ink">Kategori (yang pertama cocok dipakai)</p>
+              <ol className="mt-1.5 list-decimal space-y-1 pl-5">
+                <li><b>Keluhan &amp; Kendala</b>: ada keluhan di teks, berapa pun nilainya</li>
+                <li><b>Skor Rendah ≤3</b>: minimal satu butir bernilai 3 atau kurang, atau skor rekomendasi 0 sampai 6, tanpa keluhan</li>
+                <li><b>Saran Perbaikan</b>: ada saran, semua butir di atas 3, skor rekomendasi di atas 6 atau kosong, tanpa keluhan</li>
+              </ol>
+              <p className="mt-2 text-muted">Selain itu dibaca apresiasi dan masuk tab Apresiasi. Index di bawah 4,50 saja tidak memicu tindak lanjut. Bila salah baca, buka jawabannya lalu jadikan tindak lanjut.</p>
             </div>
             <div>
               <p className="font-semibold text-ink">Skala prioritas dan batas waktu</p>
               <dl className="mt-1.5 space-y-2">
                 {(
                   [
-                    ["Tinggi", `${TARGET_DAYS.Tinggi} hari`, "Keluhan di teks, skor rekomendasi 6 atau kurang, index di bawah 4,00, atau dua butir atau lebih bernilai 3 atau kurang."],
-                    ["Sedang", `${TARGET_DAYS.Sedang} hari`, "Index 4,00 sampai 4,49 tanpa tanda di atas, satu butir bernilai 3 atau kurang, atau hanya kritik dan saran."],
-                    ["Rendah", `${TARGET_DAYS.Rendah} hari`, "Tidak dipakai otomatis; Management bisa menurunkan prioritas secara manual."],
+                    ["Tinggi", `${TARGET_DAYS.Tinggi} hari`, "Keluhan & Kendala."],
+                    ["Sedang", `${TARGET_DAYS.Sedang} hari`, "Skor Rendah ≤3."],
+                    ["Rendah", `${TARGET_DAYS.Rendah} hari`, "Saran Perbaikan."],
                   ] as const
                 ).map(([p, d, text]) => (
                   <div key={p} className="flex gap-3">
@@ -485,7 +489,7 @@ export function FollowupApp({ initial, role, station, backHref = "/" }: { initia
                 />
               </div>
               <MultiSelect label="Prioritas" values={filters.priority} onChange={(v) => setF("priority", v)} allLabel="Semua prioritas" options={PRIORITIES.map((p) => ({ value: p, label: p }))} className="flex-1 basis-36 sm:max-w-44" />
-              <MultiSelect label="Klasifikasi" values={filters.klass} onChange={(v) => setF("klass", v)} allLabel="Semua klasifikasi" options={ALL_CLASSES.map((p) => ({ value: p, label: p }))} className="flex-1 basis-40 sm:max-w-56" />
+              <MultiSelect label="Klasifikasi" values={filters.klass} onChange={(v) => setF("klass", v)} allLabel="Semua klasifikasi" options={filterClasses(items).map((p) => ({ value: p, label: p }))} className="flex-1 basis-40 sm:max-w-56" />
               <MultiSelect label="Kategori" values={filters.category} onChange={(v) => setF("category", v)} allLabel="Semua kategori" options={CATEGORIES.map((p) => ({ value: p, label: p }))} className="flex-1 basis-40 sm:max-w-60" />
               <MultiSelect label="Bandara" values={filters.station} onChange={(v) => setF("station", v)} allLabel="Semua bandara" options={options.stations.map((s) => ({ value: s, label: s }))} className="flex-1 basis-36 sm:max-w-44" />
               <div className="flex min-h-10 items-center gap-3 sm:ml-auto">
@@ -568,7 +572,7 @@ export function FollowupApp({ initial, role, station, backHref = "/" }: { initia
                 sort={sort}
                 initial={screenExport}
                 screen={screenExport}
-                classes={ALL_CLASSES}
+                classes={filterClasses(items)}
                 categories={CATEGORIES}
                 extra={{ label: "Maskapai", allLabel: "Semua maskapai", options: options.airlines.map((s) => ({ value: s, label: s })), get: (i) => i.airline }}
                 searchText={searchText}
@@ -685,7 +689,7 @@ export function FollowupApp({ initial, role, station, backHref = "/" }: { initia
         ) : (
           <section aria-label="Daftar apresiasi" className="mt-4">
             <p className="mb-2 max-w-3xl text-sm text-muted">
-              Jawaban dengan index 4,50 ke atas, tanpa keluhan dan tanpa kritik. Bila ada yang sebenarnya perlu ditindaklanjuti, klik jawabannya lalu jadikan tindak lanjut.
+              Jawaban tanpa keluhan, tanpa saran, tanpa butir bernilai 3 atau kurang, dan skor rekomendasi di atas 6 atau kosong. Jawaban lama bertanda &quot;Cek ulang&quot; akan dipindahkan ke tindak lanjut saat aturan baru diterapkan pada data lama. Bila ada yang sebenarnya perlu ditindaklanjuti, klik jawabannya lalu jadikan tindak lanjut.
             </p>
             {appreciation.length === 0 ? (
               <div className="card px-6 py-12 text-center">
@@ -698,7 +702,10 @@ export function FollowupApp({ initial, role, station, backHref = "/" }: { initia
                     <button onClick={() => setSelection({ kind: "apresiasi", item: a })} className="grid w-full grid-cols-[5.5rem_3.5rem_minmax(0,1fr)_6rem] items-center gap-x-4 px-4 py-3 text-left hover:bg-sunken">
                       <span className="text-xs text-muted">{formatDate(a.date)}</span>
                       <span className="text-sm font-semibold text-ink">{a.station}</span>
-                      <span className="truncate text-sm text-ink-2">{a.summary || "Tanpa komentar tertulis"}</span>
+                      <span className="truncate text-sm text-ink-2">
+                        {a.suggested && <span className="mr-2 rounded bg-warn-wash px-1.5 py-0.5 text-xs font-semibold text-warn">Cek ulang: {a.suggested}</span>}
+                        {a.summary || "Tanpa komentar tertulis"}
+                      </span>
                       <span className="num text-right text-xs text-muted">
                         {formatIdx(a.index)} · {a.nps ?? "-"}
                       </span>

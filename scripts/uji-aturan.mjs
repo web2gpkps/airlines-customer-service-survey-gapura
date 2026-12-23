@@ -1,0 +1,75 @@
+// Tes aturan tindak lanjut. Tanpa jaringan: node --experimental-strip-types scripts/uji-aturan.mjs
+import { analyzeText, tentukanKategori } from "../src/lib/followup/baca-teks.ts";
+
+let gagal = 0;
+let total = 0;
+function cek(nama, dapat, harus) {
+  total++;
+  if (dapat === harus) return;
+  gagal++;
+  console.log(`GAGAL  ${nama}: dapat ${dapat}, harus ${harus}`);
+}
+const baca = (t, field) => {
+  const r = analyzeText(t, field);
+  return r.complaint ? "keluhan" : r.kind === "masukan" ? "saran" : r.kind;
+};
+
+const KASUS = {
+  keluhan: [
+    // wajib (spesifikasi)
+    "Sangat kotor", "Tidak baik", "Saya tidak puas", "kendalanya lama sekali",
+    // temuan bacaan lama
+    "Panas sekali", "Petugasnya jutek", "Bagus tapi toilet kotor",
+    // imbuhan, singkatan, salah ketik, Inggris
+    "toiletnya bau", "kebersihannya kurang", "keterlambatan penerbangan", "kurang ramah", "pelayanan krg cpt",
+    "petugas tdk ramah", "gak puas", "ruang tunggu sempit dan panas", "lamaaa bgt antrinya", "AC nya mati", "kendla di bagasi",
+    "koper saya rusak", "bagasi hilang", "tidak ada petugas di gate", "tidak ada informasi delay", "tidak bisa check in online",
+    "antrian panjang sekali", "terlalu ramai", "ketidaknyamanan di ruang tunggu", "The staff was rude", "not good", "very slow service",
+    "my luggage was damaged", "waited too long", "no one helped us", "I didn't feel comfortable", "kotorr sekali",
+    "tidak ada kendala tapi toilet bau", "Pelayanan baik, namun antrian lama", "belum rapi", "informasinya tidak jelas",
+    "Mohon AC diperbaiki, ruangannya panas",
+  ],
+  saran: [
+    "Mohon tambah kursi di ruang tunggu", "Sebaiknya counter check in diperbanyak", "kalau bisa antrian jangan terlalu lama",
+    "Perbanyak petugas agar tidak delay", "jika ada kendala mohon segera diinfokan", "Please add more staff", "could be faster",
+    "semoga kedepannya lebih cepat", "Signage", "tingkatkan lagi ketepatan waktu",
+    // panjang (>14 kata) tanpa kata kunci
+    "menurut saya akan menarik sekali kalau ada pilihan musik daerah dan pojok baca untuk anak kecil saat menunggu",
+    "saya pribadi membayangkan suatu hari nanti semua gerbang punya pojok baca kecil berisi buku cerita anak",
+  ],
+  apresiasi: [
+    "enggak ada kendala", "tidak pernah ada kendala", "not bad", "tidak ada kendala atau masalah", "kendala tidak ada",
+    "tanpa kendala", "Great, more than expected", "ga ribet", "tidak lama", "no problem at all", "Sudah baik, pertahankan",
+    "Pertahankan dan tingkatkan pelayanan", "tidak ada yang perlu diperbaiki", "Tidak ada yang kurang", "keep up the good work",
+    "I didn't have any issues", "Semua sudah oke", "Terima kasih, pelayanannya ramah dan cepat",
+    "Pelayanan petugas sangat baik ramah dan cepat semoga selalu dipertahankan untuk ke depannya ya terima kasih",
+    "Mantap", "aman",
+  ],
+  kosong: ["", "-", "tidak ada", "Nothing", "gak ada", "belum ada saran", "no comment", "👍"],
+};
+for (const [harus, list] of Object.entries(KASUS)) for (const t of list) cek(JSON.stringify(t), baca(t), harus);
+
+// Urutan kategori, prioritas, tenggat
+const kat = (o) => {
+  const r = tentukanKategori({ nps: 9, lowCount: 0, improve: "", suggestion: "", ...o });
+  return r.kategori ? `${r.kategori}|${r.prioritas}|${r.tenggatHari}` : "Apresiasi";
+};
+const K = "Keluhan & Kendala|Tinggi|3";
+const R = "Skor Rendah ≤3|Sedang|14";
+const S = "Saran Perbaikan|Rendah|30";
+cek("keluhan walau nilai tinggi", kat({ nps: 10, improve: "Sangat kotor" }), K);
+cek("keluhan mengalahkan skor rendah", kat({ nps: 2, lowCount: 3, suggestion: "Saya tidak puas" }), K);
+cek("jawab Ya kendala", kat({ issueYes: true }), K);
+cek("satu butir rendah", kat({ lowCount: 1 }), R);
+cek("banyak butir rendah tetap Sedang", kat({ lowCount: 5 }), R);
+cek("rekomendasi 6", kat({ nps: 6 }), R);
+cek("rekomendasi 0", kat({ nps: 0 }), R);
+cek("skor rendah dengan saran", kat({ lowCount: 1, improve: "Mohon tambah kursi" }), R);
+cek("saran, nilai baik", kat({ nps: 7, improve: "Mohon tambah kursi" }), S);
+cek("saran, rekomendasi kosong", kat({ nps: null, suggestion: "Mohon tambah kursi" }), S);
+cek("index rendah tanpa butir <=3 tidak memicu", kat({ nps: 7 }), "Apresiasi");
+cek("pujian", kat({ improve: "Sudah baik", suggestion: "Terima kasih" }), "Apresiasi");
+cek("tanpa komentar, rekomendasi kosong", kat({ nps: null }), "Apresiasi");
+
+console.log(`${total - gagal}/${total} lulus`);
+process.exitCode = gagal ? 1 : 0;

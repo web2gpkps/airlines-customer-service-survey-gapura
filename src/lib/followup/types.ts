@@ -1,15 +1,10 @@
 import { OTHER_SECTION, SECTION_CATALOG } from "../survey-config";
+import { HARI_PRIORITAS, KATEGORI, REKOMENDASI_RENDAH_MAKS, SKOR_RENDAH_MAKS } from "./baca-teks";
 
-/** Standar minimum index CSS Airline: jawaban dengan index di bawah ini perlu ditindaklanjuti. */
+/** Standar minimum index CSS Airline. Dipakai menentukan bagian dan ringkasan; tidak memicu tindak lanjut sendiri. */
 export const FOLLOWUP_KPI = 4.5;
-/** Index di bawah ini langsung berprioritas Tinggi (kategori "Belum Memenuhi" + "Puas" bawah). */
-export const HIGH_INDEX_BELOW = 4;
-/** Jumlah butir skor rendah yang membuat prioritas langsung Tinggi (satu butir saja masuk Sedang). */
-export const HIGH_LOW_ITEMS = 2;
-/** Butir bernilai sampai angka ini dianggap skor rendah. */
-export const LOW_ITEM_MAX = 3;
-/** Skor rekomendasi sampai angka ini dianggap detractor. */
-export const DETRACTOR_MAX = 6;
+export const LOW_ITEM_MAX = SKOR_RENDAH_MAKS;
+export const DETRACTOR_MAX = REKOMENDASI_RENDAH_MAKS;
 
 export const STATUSES = ["Dalam pemantauan", "Dalam proses", "Selesai", "Tidak perlu tindak lanjut"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -19,17 +14,27 @@ export const PRIORITIES = ["Tinggi", "Sedang", "Rendah"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
 /** Batas waktu penyelesaian sejak tanggal survei; sama dengan rumus kolom Target Selesai di sheet. */
-export const TARGET_DAYS: Record<Priority, number> = { Tinggi: 3, Sedang: 14, Rendah: 14 };
+export const TARGET_DAYS: Record<Priority, number> = HARI_PRIORITAS;
 
-/**
- * Klasifikasi yang dipakai sistem. Formulir survei Airline tidak punya pertanyaan "pernah mengalami kendala", jadi
- * "Pengalaman Kendala" (milik JOUMPA) tidak ada; keluhan hanya terbaca dari teks.
- */
-export const CLASSES = ["Indikasi Kendala", "Saran + Skor Rendah", "Skor Rendah", "Saran Perbaikan"] as const;
+/** Klasifikasi yang dipakai sistem (urutan = urutan penilaian). */
+export const CLASSES = KATEGORI;
 export type FollowupClass = (typeof CLASSES)[number];
-/** Nama klasifikasi pada baris lama sheet (sebelum logika disamakan dengan JOUMPA). Tetap sah dibaca dan difilter. */
-export const LEGACY_CLASSES = ["Skor Rekomendasi Rendah", "Saran + Rekomendasi Rendah"] as const;
+/** Nama klasifikasi pada baris lama. Tetap sah dibaca dan difilter sampai data lama dipindahkan. */
+export const LEGACY_CLASSES = [
+  "Pengalaman Kendala",
+  "Indikasi Kendala",
+  "Saran + Skor Rendah",
+  "Skor Rendah",
+  "Skor Rekomendasi Rendah",
+  "Saran + Rekomendasi Rendah",
+] as const;
 export const ALL_CLASSES: string[] = [...CLASSES, ...LEGACY_CLASSES];
+/** Pilihan filter: tiga kategori, ditambah label lama yang masih ada di data. */
+export const filterClasses = (items: { klass: string }[]): string[] =>
+  ALL_CLASSES.filter((k) => (CLASSES as readonly string[]).includes(k) || items.some((i) => i.klass === k));
+
+/** Rumus Target Selesai milik sistem untuk satu baris sheet. */
+export const targetFormula = (row: number): string => `=B${row}+IF(E${row}="Tinggi",3,IF(E${row}="Rendah",30,14))`;
 
 /** Pembacaan sistem untuk jawaban yang tidak perlu ditindaklanjuti. Ditampilkan di tab Apresiasi, belum masuk sheet. */
 export const APPRECIATION = "Apresiasi";
@@ -117,6 +122,8 @@ export interface AppreciationItem {
   summary: string;
   nps: number | null;
   index: number | null;
+  /** Jawaban lama yang menurut aturan baru perlu ditindaklanjuti; menunggu persetujuan pemilik. */
+  suggested?: string;
 }
 
 /**

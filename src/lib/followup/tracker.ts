@@ -11,6 +11,7 @@
 import { JWT } from "google-auth-library";
 import { getServiceAccount, getTrackerSheetId } from "../credentials";
 import { callSupabase, supabaseConfigured } from "./supabase-transport";
+import { PESAN_PRATINJAU, pratinjauAktif } from "./pratinjau";
 import {
   ALL_CLASSES,
   CATEGORIES,
@@ -23,6 +24,7 @@ import {
   QUOTE_MARK,
   STATUSES,
   responseIdOf,
+  targetFormula,
   type EvidenceEntry,
   type FollowupItem,
   type Priority,
@@ -54,6 +56,8 @@ export function __setSheetsTransport(t: Transport | null): void {
  * Google Sheet hanya menjadi cermin (mirror.ts). Tanpa env itu, atau dengan TRACKER_BACKEND=google, langsung ke Google Sheets.
  */
 export async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  // Ditolak sebelum salinan di memori sempat berubah.
+  if (pratinjauAktif() && (init?.method ?? "GET") !== "GET") throw new Error(PESAN_PRATINJAU);
   if (transport) return transport<T>(path, init);
   return supabaseConfigured() ? callSupabase<T>(path, init) : callGoogle<T>(path, init);
 }
@@ -63,6 +67,7 @@ export const usesSupabase = (): boolean => !transport && supabaseConfigured();
 
 /** Panggilan langsung ke Google Sheets API (dipakai cermin dan impor awal; tidak pernah lewat Supabase). */
 export async function callGoogle<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  if (pratinjauAktif() && (init?.method ?? "GET") !== "GET") throw new Error(PESAN_PRATINJAU);
   const account = getServiceAccount();
   jwt ??= new JWT({ email: account.client_email, key: account.private_key, scopes: [SCOPE] });
   const { token } = await jwt.getAccessToken();
@@ -211,9 +216,11 @@ export interface NewRow {
   flight: string;
   systemClass: string;
   note?: string;
+  /** Tanggal target tetap (YYYY-MM-DD). Kosong = rumus bawaan dari tanggal survei. */
+  target?: string;
 }
 
-function rowValues(r: NewRow): (string | number | boolean)[] {
+export function rowValues(r: NewRow): (string | number | boolean)[] {
   const v: (string | number | boolean)[] = new Array(COLS.length).fill("");
   v[COL["ID / Submission ID"]] = r.id;
   v[COL["Tanggal Survei"]] = isoToSerial(r.date);
@@ -224,6 +231,7 @@ function rowValues(r: NewRow): (string | number | boolean)[] {
   v[COL["Ringkasan Feedback"]] = r.quote ? `${r.summary}${QUOTE_MARK} ${r.quote}` : r.summary;
   v[COL.Status] = "Dalam pemantauan";
   v[COL.PIC] = r.pic;
+  if (r.target) v[COL["Target Selesai"]] = isoToSerial(r.target);
   v[COL["Pelanggan Dihubungi"]] = false;
   v[COL["Skor Rekomendasi (0–10)"]] = r.nps ?? "";
   v[COL["Butir Skor ≤ 3"]] = r.lowItems;
@@ -293,11 +301,11 @@ export async function appendRows(rows: NewRow[]): Promise<number> {
     method: "PUT",
     body: { range, majorDimension: "ROWS", values },
   });
-  // Rumus Target Selesai milik sistem, sama dengan baris lama: tanggal survei + 3 hari (Tinggi) atau 14 hari.
+  // Rumus Target Selesai milik sistem, sama dengan baris lama: tanggal survei + 3, 14, atau 30 hari.
   const kRange = `'${SHEET_TAB}'!K${start}:K${end}`;
   await call(`/values/${encodeURIComponent(kRange)}?valueInputOption=USER_ENTERED`, {
     method: "PUT",
-    body: { range: kRange, majorDimension: "ROWS", values: rows.map((_, i) => [`=B${start + i}+IF(E${start + i}="Tinggi",3,14)`]) },
+    body: { range: kRange, majorDimension: "ROWS", values: rows.map((r, i) => [r.target ? isoToSerial(r.target) : targetFormula(start + i)]) },
   });
   clearTrackerCache();
   return start;
@@ -418,6 +426,7 @@ function appendHistory(current: string, lines: string[]): string {
  * Baris lama yang belum pernah diubah sistem punya "Terakhir Diubah" kosong; itu dianggap versi yang sama.
  */
 export async function updateItem(id: string, patch: ItemPatch, who: string, expectedVersion: string): Promise<FollowupItem> {
+  if (pratinjauAktif()) throw new ValidationError(PESAN_PRATINJAU);
   const snap = await readTracker({ fresh: true });
   const known = snap.items.find((i) => i.id === id);
   if (!known) throw new ValidationError("Item tidak ditemukan.");
@@ -468,10 +477,10 @@ export async function updateItem(id: string, patch: ItemPatch, who: string, expe
       case "status": w("Status", String(next.status)); break;
       case "pic": w("PIC", String(next.pic)); break;
       case "action": w("Tindakan Follow Up", String(next.action)); break;
-      // Target kosong = kembali ke rumus bawaan (tanggal survei + 3 atau 14 hari menurut prioritas).
+      // Target kosong = kembali ke rumus bawaan (tanggal survei + 3, 14, atau 30 hari menurut prioritas).
       case "target":
         if (next.target) w("Target Selesai", isoToSerial(String(next.target)));
-        else w("Target Selesai", `=B${known.row}+IF(E${known.row}="Tinggi",3,14)`, true);
+        else w("Target Selesai", targetFormula(known.row), true);
         break;
       case "done": w("Tanggal Selesai", next.done ? isoToSerial(String(next.done)) : ""); break;
       case "contacted": w("Pelanggan Dihubungi", Boolean(next.contacted)); break;
