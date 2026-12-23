@@ -1,12 +1,12 @@
 // Terapkan aturan 3 kategori pada data lama:
-//   1. case yang sudah ada: hanya kolom Klasifikasi yang diubah;
+//   1. SEMUA case yang sudah ada (label lama maupun baru, termasuk yang pernah diubah manual): hanya kolom Klasifikasi yang diubah;
 //   2. jawaban di Apresiasi yang lolos aturan baru: dipindah ke tracker, tenggat dihitung dari tanggal dipindah.
 // Tulisan masuk ke Supabase; Google Sheet diperbarui cermin yang sudah berjalan di produksi.
 //
 // Pratinjau (hanya baca, bawaan):
 //   node --experimental-strip-types --env-file=.env.local --import ./scripts/ts-resolve.mjs scripts/migrasi-kategori.mjs
 // Tulis (hanya setelah kode baru terpasang di produksi dan ada perintah; backup dibuat lebih dulu):
-//   ... scripts/migrasi-kategori.mjs --tulis --konfirmasi=UBAH-KATEGORI [--termasuk-manual]
+//   ... scripts/migrasi-kategori.mjs --tulis --konfirmasi=UBAH-KATEGORI
 // Batalkan (pakai folder hasil mode tulis):
 //   ... scripts/migrasi-kategori.mjs --batalkan=<folder> --konfirmasi=UBAH-KATEGORI
 //
@@ -19,7 +19,7 @@ import { buildCandidates } from "../src/lib/followup/candidates.ts";
 import { barisPindahan, labelBaru } from "../src/lib/followup/penerapan.ts";
 import { supabaseConfigured } from "../src/lib/followup/supabase-transport.ts";
 import { appendRows, call, readTracker, todayWib, writeCells } from "../src/lib/followup/tracker.ts";
-import { CLASSES, COLS } from "../src/lib/followup/types.ts";
+import { COLS } from "../src/lib/followup/types.ts";
 import { parseSegment } from "../src/lib/sheets.ts";
 import { SEGMENT_META } from "../src/lib/survey-config.ts";
 import { readSurveyRows } from "../src/lib/survey-db.ts";
@@ -52,7 +52,7 @@ async function denganPenjaga(bolehTulis, fn) {
   }
 }
 
-export const jalankan = ({ tulis = false, termasukManual = false, keluaran }) =>
+export const jalankan = ({ tulis = false, keluaran }) =>
   denganPenjaga(tulis, async () => {
     const copy = await readSurveyRows(SEGMENT_META.airline.sheet);
     if (!copy) throw new Error("Salinan data survei di Database kosong.");
@@ -70,8 +70,7 @@ export const jalankan = ({ tulis = false, termasukManual = false, keluaran }) =>
       let aksi = "ubah";
       if (!c) aksi = "lewati: jawaban survei tidak ditemukan";
       else if (usulan === "Apresiasi") aksi = "putuskan pemilik: menurut aturan baru Apresiasi";
-      else if (!label.has(it.id) || CLASSES.includes(it.klass)) aksi = "tetap: sudah label baru";
-      else if (manual && !termasukManual) aksi = "cek: pernah diubah manual";
+      else if (!label.has(it.id)) aksi = "tetap: label sudah sesuai";
       return { it, c, usulan, manual, aksi };
     });
 
@@ -171,6 +170,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   console.log(
     folder
       ? await batalkan({ folder: path.resolve(folder) })
-      : await jalankan({ tulis, termasukManual: args.includes("--termasuk-manual"), keluaran: path.resolve(".data/migrasi-kategori", stamp) }),
+      : await jalankan({ tulis, keluaran: path.resolve(".data/migrasi-kategori", stamp) }),
   );
 }

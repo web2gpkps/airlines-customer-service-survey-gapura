@@ -2,10 +2,10 @@
  * Klasifikasi otomatis jawaban survei menjadi item tindak lanjut. Murni berbasis aturan (tanpa AI, tanpa jaringan),
  * jadi hasilnya dapat diprediksi dan diuji. Pembacaan sistem boleh diubah manual oleh Management di halaman Tindak Lanjut.
  */
-import { analyzeText, tentukanKategori, type TextField, type TextKind } from "./baca-teks";
+import { analyzeText, tentukanKategori, type TextKind } from "./baca-teks";
 import { DETRACTOR_MAX, FOLLOWUP_KPI, LOW_ITEM_MAX, type FollowupClass, type Priority } from "./types";
 
-export { analyzeText, normText, type TextAnalysis, type TextField, type TextKind } from "./baca-teks";
+export { analyzeText, normText, type TextAnalysis, type TextKind } from "./baca-teks";
 
 /* ------------------------------------------------------------------ */
 
@@ -57,17 +57,17 @@ export interface SummaryInput extends ClassifyInput {
 export function buildSummary(i: SummaryInput, opts: { force?: boolean } = {}): { summary: string; quote: string } {
   const oneLine = (t: string) => t.replace(/\s+/g, " ").trim();
   // force = pengguna menandai jawaban ini sebagai masukan walau sistem membacanya apresiasi: semua teks berisi dipakai.
-  const kindOf = (t: string, field: TextField): TextKind => {
-    const k = analyzeText(t, field).kind;
+  const kindOf = (t: string): TextKind => {
+    const k = analyzeText(t).kind;
     return opts.force && k === "apresiasi" ? "masukan" : k;
   };
-  const improveKind = kindOf(i.improve, "improve");
-  const suggestionKind = kindOf(i.suggestion, "saran");
+  const improveKind = kindOf(i.improve);
+  const suggestionKind = kindOf(i.suggestion);
   // Teks utama = kolom "perlu diperbaiki" bila berisi masukan; selain itu kolom saran. Keluhan didahulukan.
-  const complaintInSaran = !analyzeText(i.improve, "improve").complaint && analyzeText(i.suggestion, "saran").complaint;
+  const complaintInSaran = !analyzeText(i.improve).complaint && analyzeText(i.suggestion).complaint;
   const primary = complaintInSaran ? oneLine(i.suggestion) : improveKind === "masukan" ? oneLine(i.improve) : suggestionKind === "masukan" ? oneLine(i.suggestion) : "";
   const extraRaw = primary === oneLine(i.improve) ? i.suggestion : i.improve;
-  const extra = analyzeText(extraRaw, primary === oneLine(i.improve) ? "saran" : "improve").kind === "kosong" ? "" : oneLine(extraRaw);
+  const extra = analyzeText(extraRaw).kind === "kosong" ? "" : oneLine(extraRaw);
   const verbatim = primary;
   const texts = primary ? [primary] : [];
 

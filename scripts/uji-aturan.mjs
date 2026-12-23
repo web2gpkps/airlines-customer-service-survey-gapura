@@ -49,6 +49,24 @@ const KASUS = {
 };
 for (const [harus, list] of Object.entries(KASUS)) for (const t of list) cek(JSON.stringify(t), baca(t), harus);
 
+// Temuan Reviewer (putaran 1): diuji di KEDUA kolom.
+const DUA_KOLOM = {
+  keluhan: [
+    "Barang saya dicuri", "Penerbangan dibatalkan sepihak", "Penerbangan ditunda 3 jam", "Refund saya belum cair",
+    "Ditolak naik pesawat padahal sudah check in", "Penumpang telantar", "Kami terlantar di bandara", "Flight cancel",
+    "My flight was cancelled", "We were ignored", "The staff did not help", "did not help", "Makanan dingin",
+    "Makanannya sudah dingin", "The food was cold", "petugas kurang ramah", "AC kurang dingin",
+  ],
+  apresiasi: [
+    "Tidak ada yang perlu diperbaiki", "Nothing to improve", "Sudah tidak ada yang perlu diperbaiki", "No improvement needed",
+    "AC nya dingin", "tidak ada delay", "Thanks for the help",
+  ],
+  saran: ["Mohon jangan dibatalkan sepihak", "jika ada pembatalan mohon diinfokan", "Ruang merokok"],
+};
+for (const field of ["improve", "saran"])
+  for (const [harus, list] of Object.entries(DUA_KOLOM)) for (const t of list) cek(`${field} ${JSON.stringify(t)}`, baca(t, field), harus);
+cek("pengecualian tetap dibaca", baca("tidak ada yang perlu diperbaiki selain toilet", "improve") === "apresiasi", false);
+
 // Urutan kategori, prioritas, tenggat
 const kat = (o) => {
   const r = tentukanKategori({ nps: 9, lowCount: 0, improve: "", suggestion: "", ...o });

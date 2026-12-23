@@ -60,10 +60,17 @@ export function toNewRow(c: Candidate, override?: { klass: string; priority: "Ti
 
 /**
  * Jawaban sebelum aturan 3 kategori berlaku yang belum ada di tracker dulu dibaca apresiasi. Pemindahannya lewat
- * scripts/migrasi-kategori.mjs (backup, bisa dibatalkan), bukan otomatis. Samakan SCREENING_BEFORE dengan tanggal kode ini dipasang di produksi.
+ * scripts/migrasi-kategori.mjs (backup, bisa dibatalkan), bukan otomatis. Isi SCREENING_BEFORE (YYYY-MM-DD) dengan tanggal kode ini dipasang di produksi.
+ * Tidak ada tanggal bawaan: bila belum diisi atau salah format, SEMUA jawaban yang belum ada di tracker ditahan.
  */
-const screeningBefore = (): string => process.env.SCREENING_BEFORE?.trim() || "2026-12-23";
-export const heldForScreening = (c: Candidate): boolean => c.classification.needsFollowup && c.date < screeningBefore();
+const screeningBefore = (): string | null => {
+  const v = process.env.SCREENING_BEFORE?.trim() ?? "";
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+};
+export const heldForScreening = (c: Candidate): boolean => {
+  const batas = screeningBefore();
+  return c.classification.needsFollowup && (batas === null || c.date < batas);
+};
 
 /**
  * Jalankan satu putaran sinkronisasi bila gerbang waktu terbuka.
@@ -115,6 +122,9 @@ export async function syncTracker(opts: { minIntervalMs: number; fresh?: boolean
       .filter((c) => c.classification.needsFollowup && c.date && !heldForScreening(c) && !known.has(c.responseId))
       .sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
     const toAppend = fresh.map((c) => toNewRow(c));
+
+    if (screeningBefore() === null && candidates.some((c) => heldForScreening(c) && !known.has(c.responseId)))
+      status.error = "SCREENING_BEFORE belum diisi: jawaban baru belum ditambahkan otomatis ke tindak lanjut.";
 
     for (let i = 0; i < writes.length; i += 400) await writeCells(writes.slice(i, i + 400));
     for (let i = 0; i < toAppend.length; i += CHUNK) {
