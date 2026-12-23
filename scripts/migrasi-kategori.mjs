@@ -225,12 +225,12 @@ export const batalkan = ({ folder }) =>
     // Kembalikan case yang dikeluarkan: ke baris asalnya bila masih kosong, selain itu di akhir tabel.
     const kini = await readTracker({ fresh: true });
     const ada = new Set(kini.items.map((i) => i.id));
-    let akhir = kini.nextRow;
+    // Mulai di bawah semua baris asal, supaya case yang tergeser tidak menempati baris asal case berikutnya.
+    let akhir = Math.max(kini.nextRow, ...(daftar.dikeluarkan ?? []).map((d) => d.row + 1));
     const pulih = [];
     for (const d of daftar.dikeluarkan ?? []) {
       if (ada.has(d.id)) continue;
       const row = kini.cells.has(d.row) ? akhir++ : d.row;
-      akhir = Math.max(akhir, row + 1);
       pulih.push({ row, values: kosong().map((v, i) => d.cells[i] ?? v) });
     }
     await chunks(pulih, 100, writeRows);
