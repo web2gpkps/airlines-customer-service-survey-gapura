@@ -90,6 +90,25 @@ for (const [harus, list] of Object.entries(PUTARAN2))
   for (const t of list) cek(JSON.stringify(t), baca(t), harus);
 for (const t of ["Budi", "Santi.", "UA123", "10/10"]) cek(`netral ${t}`, tentukanKategori({ nps: 9, lowCount: 0, suggestion: t }).kategori, null);
 
+// Putaran 3: penyangkal di depan ungkapan keluhan.
+const PUTARAN3 = {
+  apresiasi: [
+    "Check in cepat, tidak ada antrean panjang", "Tidak ada antrean panjang", "Tidak ada antrian yang panjang",
+    "Tidak ada perubahan gate tanpa pemberitahuan", "Tidak pernah antri lama", "Tanpa antri lama", "No long queue",
+    "Pelayanan tidak dingin", "Pelayanan luar biasa saja", "Keluhan saya langsung diselesaikan",
+    "Barang hilang saya sudah ditemukan petugas, terima kasih", "Keluhan saya sudah ditangani",
+    "tidak perlu antri lama", "there was no long queue", "Koper yang tertinggal akhirnya dikembalikan", "My lost bag was found",
+    "The service was not cold",
+  ],
+  keluhan: [
+    "tidak ada petugas", "luar biasa antreannya panjang", "Keluhan saya tidak diselesaikan", "Barang hilang saya belum ditemukan",
+    "Keluhan saya belum langsung diselesaikan", "AC tidak dingin", "antrean panjang", "tidak puas antrian panjang",
+    "tidak ada kendala tetapi antrian panjang", "tidak ada antrean panjang tapi bagasi lama", "gate berubah tanpa pemberitahuan",
+    "tidak ada informasi dan antri lama", "Keluhan saya sudah diselesaikan dengan buruk", "my lost bag was not found",
+  ],
+};
+for (const [harus, list] of Object.entries(PUTARAN3)) for (const t of list) cek(JSON.stringify(t), baca(t), harus);
+
 // Urutan kategori, prioritas, tenggat
 const kat = (o) => {
   const r = tentukanKategori({ nps: 9, lowCount: 0, improve: "", suggestion: "", ...o });
