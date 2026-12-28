@@ -180,7 +180,7 @@ export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
     p("Yth. Manajemen PT Gapura Angkasa") +
     p("di Tempat") +
     KOSONG +
-    p("Berikut kami informasikan bahwa telah diterimanya keluhan/kritik/saran/rating rendah dari responden <b>Customer Satisfaction Survey (CSS) - Airline B2C</b>:") +
+    p("Berikut kami informasikan bahwa telah diterimanya keluhan/kritik/saran/rating rendah dari responden <b>CSS Airline - B2C:</b>") +
     KOSONG +
     tabel(
       ["Station", "Nama Customer", "Kontak", "Feedback Kritik/<wbr>Saran/<wbr>Keluhan/<wbr>Rekomendasi", "CSI"],
