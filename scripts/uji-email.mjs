@@ -45,7 +45,7 @@ const isiDua = m.susunEmail(m.jawabanEmail(dua, "y")).html;
 assert.equal(isiDua.split(">Area A</td>").length, 2);
 assert.ok(isiDua.includes(">3,50</td>") && !isiDua.includes("Area B") && !isiDua.includes("soal"));
 assert.ok(!surat.html.includes("&amp;amp;"));
-assert.ok(m.susunEmail(m.jawabanEmail(d, "baru2")).html.includes("Tidak ada pertanyaan bernilai rendah"));
+assert.ok(m.susunEmail(m.jawabanEmail(d, "baru2")).html.includes("Tidak ada penilaian area layanan bernilai rendah"));
 assert.ok(!m.susunEmail({ ...m.CONTOH, station: "A|B" }).judul.includes("|"));
 // Jarak: 2 baris kosong sesudah salam dan sebelum "Hormat kami", 1 di antara bagian lain, 0 di dalam bagian.
 const KOSONG = '<p style="margin:0;">&nbsp;</p>';

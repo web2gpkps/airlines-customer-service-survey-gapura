@@ -163,7 +163,7 @@ export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
     (j.rendah.length
       ? p("Responden/penumpang memberikan rating rendah pada pelayanan:") +
         tabel(["Area Layanan", "Nilai"], j.rendah.map((r) => [esc(r.area), formatIndex(r.nilai)]), "#e6efea", "#0f3d2e")
-      : p("Tidak ada pertanyaan bernilai rendah")) +
+      : p("Tidak ada penilaian area layanan bernilai rendah")) +
     KOSONG +
     p("Mohon dapat ditindaklanjuti. Terima kasih.") +
     KOSONG +
