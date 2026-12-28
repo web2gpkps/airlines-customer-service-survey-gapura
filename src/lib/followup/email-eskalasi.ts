@@ -22,10 +22,15 @@ export function bacaAktifSejak(raw: string | undefined): number | null {
   return Number.isNaN(ms) ? null : ms;
 }
 
-/** Kolom "Submitted at" dari Tally memakai UTC. */
+/** Kolom "Submitted at" dari Tally memakai UTC. Sheet bisa menulis jam tanpa nol depan ("2026-12-18 3:28:28"). */
 export function waktuMasuk(submittedAt: string): number {
-  const m = submittedAt.trim().match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(:\d{2})?)$/);
-  return m ? Date.parse(`${m[1]}T${m[2]}Z`) : NaN;
+  const m = submittedAt.trim().match(/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2})(:\d{2}(:\d{2})?)$/);
+  return m ? Date.parse(`${m[1]}T${m[2].padStart(2, "0")}${m[3]}Z`) : NaN;
+}
+
+/** Jawaban yang waktunya tidak terbaca tidak pernah diemail. Hanya nomor baris Sheet, tanpa data penumpang. */
+export function waktuTidakTerbaca(data: ServerDashboardData): string[] {
+  return data.segments.airline.responses.filter((r) => Number.isNaN(waktuMasuk(r.submittedAt))).map((r) => `baris ${r.rowIndex + 2}`);
 }
 
 export interface JawabanEmail {

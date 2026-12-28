@@ -1,7 +1,7 @@
 import { clientIp, isGuessBlocked, recordMiss } from "@/lib/guess-limit";
 import { safeEqual } from "@/lib/session";
 import { getDashboardData } from "@/lib/sheets";
-import { bacaAktifSejak, CONTOH, daftarEmail, jawabanEmail, susunEmail } from "@/lib/followup/email-eskalasi";
+import { bacaAktifSejak, CONTOH, daftarEmail, jawabanEmail, susunEmail, waktuTidakTerbaca } from "@/lib/followup/email-eskalasi";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -34,7 +34,11 @@ export async function POST(request: Request) {
   try {
     const data = await getDashboardData();
     const ids = daftarEmail(data, aktifSejak);
-    if (body.id === undefined) return balas({ aktif: true, ids });
+    if (body.id === undefined) {
+      const tanpaWaktu = waktuTidakTerbaca(data);
+      if (tanpaWaktu.length) console.warn(`Email eskalasi: waktu masuk ${tanpaWaktu.length} jawaban tidak terbaca, dilewati (${tanpaWaktu.slice(0, 10).join(", ")}).`);
+      return balas({ aktif: true, ids });
+    }
     const jawaban = typeof body.id === "string" && ids.includes(body.id) ? jawabanEmail(data, body.id) : null;
     if (!jawaban) return balas({ error: "Tidak ada di daftar kirim." }, 404);
     return balas(susunEmail(jawaban));

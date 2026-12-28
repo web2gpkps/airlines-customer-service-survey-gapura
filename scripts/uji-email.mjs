@@ -29,6 +29,15 @@ const d = data([
 assert.deepEqual(m.daftarEmail(d, aktif), ["baru1", "baru2"], "hanya layak, setelah aktivasi, paling lama dulu");
 assert.deepEqual(m.daftarEmail(d, null), []);
 
+// Sheet (FORMATTED_VALUE) bisa menulis jam UTC satu digit.
+for (const t of ["2026-12-18 3:28:28", "2026-12-18 03:28:28", "2026-12-18T3:28:28", " 2026-12-18 3:28:28 "]) assert.equal(m.waktuMasuk(t), Date.parse("2026-12-18T03:28:28Z"), t);
+assert.equal(m.waktuMasuk("2026-12-18 23:17:51"), Date.parse("2026-12-18T23:17:51Z"));
+for (const t of ["", "2026-12-18", "18/12/2026 3:28:28", "2026-12-18 25:00:00", "2026-12-18 123:00:00"]) assert.ok(Number.isNaN(m.waktuMasuk(t)), t);
+const satuDigit = data([jwb("pagi", "2027-01-02 3:28:28", { improve: "Toilet kotor" })]);
+assert.deepEqual(m.daftarEmail(satuDigit, aktif), ["pagi"]);
+assert.deepEqual(m.waktuTidakTerbaca(satuDigit), []);
+assert.deepEqual(m.waktuTidakTerbaca(d), ["baris 2"]);
+
 /* ---------- templat ---------- */
 const surat = m.susunEmail(m.jawabanEmail(d, "baru1"));
 assert.equal(surat.judul, "[CSS Airline B2C] CGK — 1.50");
