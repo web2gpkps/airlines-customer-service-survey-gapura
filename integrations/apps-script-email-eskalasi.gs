@@ -1,6 +1,7 @@
 /**
  * Email eskalasi CSS Airline: tiap 5 menit mengambil jawaban yang layak dari dashboard, lalu mengirim "email sinyal"
  * ke customer service. Flow Power Automate meneruskannya sebagai email final dari akun CS.
+ * Subjek sinyal: "<subjek akhir> | CSSSINYAL <KODE>". Flow memakai bagian sebelum " | " pertama sebagai subjek akhir.
  *
  * Pemasangan (sekali):
  *  1. Buat proyek Apps Script baru (script.google.com), tempel berkas ini, simpan. Zona waktu proyek bebas.
@@ -116,5 +117,5 @@ function ambil_(k, badan) {
 }
 
 function kirim_(k, judul, html) {
-  MailApp.sendEmail({ to: TUJUAN, subject: 'CSSSINYAL ' + k.kode + ' | ' + judul.replace(/[|\r\n]+/g, ' '), htmlBody: html });
+  MailApp.sendEmail({ to: TUJUAN, subject: judul.replace(/[|\r\n]+/g, ' ') + ' | CSSSINYAL ' + k.kode, htmlBody: html });
 }

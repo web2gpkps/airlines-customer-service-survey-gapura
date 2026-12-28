@@ -37,6 +37,17 @@ assert.ok(!surat.html.includes("<script>"), "data penumpang di-escape");
 assert.ok(!surat.html.includes("&amp;amp;"));
 assert.ok(m.susunEmail(m.jawabanEmail(d, "baru2")).html.includes("Tidak ada pertanyaan bernilai rendah"));
 assert.ok(!m.susunEmail({ ...m.CONTOH, station: "A|B" }).judul.includes("|"));
+// Jarak: 2 baris kosong sesudah salam dan sebelum "Hormat kami", 1 di antara bagian lain, 0 di dalam bagian.
+const KOSONG = '<p style="margin:0;">&nbsp;</p>';
+for (const id of ["baru1", "baru2"]) {
+  const bagian = m.susunEmail(m.jawabanEmail(d, id)).html.replace(/^<div[^>]*>|<\/div>$/g, "").split(KOSONG);
+  assert.deepEqual(bagian.map((b) => (b ? 1 : 0)), [1, 0, 1, 1, 1, 1, 1, 0, 1], "letak baris kosong");
+  const [salam, , , utama, rating, , dashboard, , penutup] = bagian;
+  assert.ok(salam.includes("di Tempat") && utama.includes("Maskapai:") && rating.includes("Rating Rendah"));
+  assert.ok(utama.includes('</table><p style="margin:0;font-size:13px'), "maskapai langsung di bawah tabel");
+  assert.ok(dashboard.includes('<a href="https://css-airline-station-access-gapura-oneclick.pages.dev"') && dashboard.endsWith(".pages.dev</a>&nbsp;</p>"));
+  assert.ok(penutup.endsWith("Customer Service PT Gapura Angkasa</p>"), "tidak ada apa pun setelah tanda tangan");
+}
 assert.equal(m.rapikanPenerbangan("ga402/12/01/2027"), "GA-402, 12-Jan-2027");
 assert.equal(m.rapikanPenerbangan("besok pagi"), "besok pagi");
 assert.equal(m.rapikanRute("cgk dps"), "CGK-DPS");
@@ -94,7 +105,7 @@ function dunia(ids) {
 let w = dunia(["a", "b"]);
 w.jalan();
 w.jalan();
-assert.deepEqual(w.mail.map((e) => e.subject), ["CSSSINYAL UJI | J a", "CSSSINYAL UJI | J b"], "berurutan, tidak kirim ulang");
+assert.deepEqual(w.mail.map((e) => e.subject), ["J a | CSSSINYAL UJI", "J b | CSSSINYAL UJI"], "berurutan, tidak kirim ulang");
 assert.equal(w.mail[0].to, "customer.service@gapura.id");
 
 w = dunia(["a", "b"]);
@@ -127,10 +138,14 @@ delete w.props.EMAIL_LOG_ID;
 assert.throws(w.jalan, /EMAIL_LOG_ID/);
 assert.equal(w.mail.length, 0, "tanpa catatan tidak mengirim");
 
+w = dunia(["a | palsu"]);
+w.jalan();
+assert.equal(w.mail[0].subject, "J a   palsu | CSSSINYAL UJI", "subjek akhir tidak bisa memuat pemisah");
+
 w = dunia(["a"]);
 w.uji();
 assert.equal(w.mail.length, 1);
-assert.equal(w.mail[0].subject, "CSSSINYAL UJI | [UJI] Contoh");
+assert.equal(w.mail[0].subject, "[UJI] Contoh | CSSSINYAL UJI");
 assert.equal(w.rows.length, 1, "uji tidak dicatat");
 
 console.log("uji email eskalasi lulus");

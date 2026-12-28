@@ -128,7 +128,9 @@ const tabel = (judul: string[], baris: string[][], latar: string, teks: string) 
   baris.map((b) => `<tr>${b.map((c) => sel_("td", c)).join("")}</tr>`).join("") +
   `</table>`;
 
-const p = (isi: string, gaya = "") => `<p style="margin:0 0 14px;${gaya}">${isi}</p>`;
+/** Paragraf tanpa margin: jarak antar bagian diatur hanya oleh baris KOSONG, supaya sama di semua klien email. */
+const p = (isi: string, gaya = "") => `<p style="margin:0;${gaya}">${isi}</p>`;
+const KOSONG = p("&nbsp;");
 
 export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
   // Judul masuk subjek email sinyal: "|" adalah pemisah, jadi tidak boleh ada di dalamnya.
@@ -138,21 +140,29 @@ export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
   const html =
     `<div style="font-family:'Segoe UI',Arial,sans-serif;font-size:14px;color:#1f2a26;line-height:1.5">` +
     p("Yth. Bapak/Ibu<br>Manajemen Kantor Pusat dan Kantor Cabang<br>PT Gapura Angkasa<br>di Tempat") +
+    KOSONG +
+    KOSONG +
     p("Berikut kami informasikan bahwa telah diterimanya keluhan/kritik/saran/rating rendah dari responden <b>Customer Satisfaction Survey (CSS) - Airline B2C</b>:") +
+    KOSONG +
     tabel(
       ["Station", "Nama Customer", "Kontak", "Feedback Kritik/Saran/Keluhan/Rekomendasi", "CSI"],
       [[esc(station), esc(j.nama || "-"), kontak, komentar, `<b>${j.csi === null ? "-" : formatIndex(j.csi)}</b>`]],
       "#0f3d2e",
       "#ffffff",
     ) +
-    p(`Maskapai: ${esc(j.airline || "-")} | Penerbangan: ${esc(rapikanPenerbangan(j.flight))} | Rute: ${esc(rapikanRute(j.route))}`, "margin-top:6px;font-size:13px;color:#4a5a53;") +
-    p("<b>Rating Rendah</b>", "color:#0f3d2e;margin-bottom:4px;") +
+    p(`Maskapai: ${esc(j.airline || "-")} | Penerbangan: ${esc(rapikanPenerbangan(j.flight))} | Rute: ${esc(rapikanRute(j.route))}`, "font-size:13px;color:#4a5a53;") +
+    KOSONG +
+    p("<b>Rating Rendah</b>", "color:#0f3d2e;") +
     (j.rendah.length
-      ? p("Responden/penumpang memberikan rating rendah pada pelayanan:", "margin-bottom:8px;") +
+      ? p("Responden/penumpang memberikan rating rendah pada pelayanan:") +
         tabel(["Area Layanan", "Pertanyaan Survei", "Nilai"], j.rendah.map((r) => [esc(r.area), esc(r.pertanyaan), `${r.nilai} / 5`]), "#e6efea", "#0f3d2e")
       : p("Tidak ada pertanyaan bernilai rendah")) +
-    p("Mohon dapat ditindaklanjuti. Terima kasih.", "margin-top:14px;") +
-    p(`<b style="color:#0f3d2e">Akses Dashboard CSS Airline - Akses Cabang</b><br><a href="${TAUTAN_CABANG}" style="color:#0f6b4a">${TAUTAN_CABANG}</a>`) +
+    KOSONG +
+    p("Mohon dapat ditindaklanjuti. Terima kasih.") +
+    KOSONG +
+    p(`<b style="color:#0f3d2e">Akses Dashboard CSS Airline - Akses Cabang</b><br><a href="${TAUTAN_CABANG}" style="color:#0f6b4a">${TAUTAN_CABANG}</a>&nbsp;`) +
+    KOSONG +
+    KOSONG +
     p("Hormat kami,<br>Customer Service PT Gapura Angkasa") +
     `</div>`;
   return { judul: `[CSS Airline] ${station} - Eskalasi Feedback Penumpang`, html };
