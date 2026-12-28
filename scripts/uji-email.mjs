@@ -89,18 +89,25 @@ for (const id of ["baru1", "baru2"]) {
   assert.ok(dashboard.includes('<a href="https://css-airline-station-access-gapura-oneclick.pages.dev"') && dashboard.endsWith(".pages.dev</a>&nbsp;</p>"), "tidak ada apa pun setelah tautan");
 }
 assert.equal(m.rapikanRute("cgk dps"), "CGK-DPS");
+assert.equal(m.rapikanRute("cgk-sin-oka"), "CGK-SIN-OKA");
+assert.equal(m.rapikanRute("GA113/PLM-CGK"), "PLM-CGK");
+assert.equal(m.rapikanRute("TNK - KLIA 1"), "TNK-KLIA");
+for (const [o, baris] of [[{ airline: "Ga193", flight: "20 Oktober 2026", route: "" }, "Flight : GA-193, <"], [{ airline: "Lion JT939", flight: "", route: "" }, "Lion Flight : JT-939, <"], [{ airline: "Juneyao", flight: "", route: "Bpn - jkt GA563" }, "Juneyao Flight : GA-563, <"]]) {
+  const h = m.susunEmail({ ...m.CONTOH, ...o }).html.replaceAll("<wbr>", "");
+  assert.ok(h.includes(`>${baris}`), baris);
+}
 assert.equal(m.rapikanRute("CGK-DPS 28/12/2026"), "CGK-DPS");
 assert.equal(m.rapikanRute("TR298 19 DESEMBER 2026"), "");
-for (const [airline, tampil] of [["Citilink / 16 Nov 2026", "Citilink"], ["GA317/17NOVEMBER2026", "GA"], ["cilink 989,5 nov 2026", "cilink"], ["Lion Air tgl 28", "Lion Air"]]) {
+for (const [airline, tampil] of [["Citilink / 16 Nov 2026", "Citilink"], ["GA317/17NOVEMBER2026", ""], ["cilink 989,5 nov 2026", "cilink"], ["Lion Air tgl 28", "Lion Air"]]) {
   const h = m.susunEmail({ ...m.CONTOH, airline, route: "TR298 19 DESEMBER 2026" }).html.replaceAll("<wbr>", "");
-  assert.ok(h.includes(`>${tampil} Flight : GA-000, <span`) && !/Nov|DESEMBER|Rute/.test(h), airline);
+  assert.ok(h.includes(`>${tampil && tampil + " "}Flight : GA-000, <span`) && !/Nov|DESEMBER|Rute/.test(h), airline);
 }
 /* Tanggal yang diketik penumpang tidak pernah tampil; nomor penerbangan tetap. */
 for (const [raw, hasil] of [
   ["XX 000 15 Januari 2027", "XX 000"], ["ga402/12/01/2027", "GA-402"], ["GA402 28/12", "GA-402"], ["2026-12-28 GA402", "GA-402"], ["GA-402, 28 Des 2026", "GA-402"], ["GA 402 Dec 28, 2026", "GA-402"],
   ["ID 6512 tgl 28", "ID-6512"], ["JT610 281226", "JT-610"], ["8B 123 28 12 2026", "8B-123"], ["JT 34 & JT 35 28/12/2026", "JT-34 & JT-35"], ["Qg955&Qg955", "QG-955"], ["GA402 delay 3 jam", "GA-402"], ["GA 402 at 10:30", "GA-402"],
   ["JT 80/30 november 2026", "JT-80"], ["JT81/04Dec", "JT-81"], ["JT80/14Dec", "JT-80"], ["JT34/28/12/2026", "JT-34"], ["QG 81.28.12.2026", "QG-81"], ["GA 611/Nov 7th 2026", "GA-611"], ["QG 965 th 2026", "QG-965"], ["IW 1937/11/11/2026", "IW-1937"],
-  ["GA 5 november 2026", ""], ["GA 28/12/2026", ""], ["GA 12 Nobember 2026", ""], ["SM95WK", ""], ["QH96RJ/SEQ#106", "106"], ["CG21XZ", ""], ["Flight no 402", "no 402"], ["8B - 251", "8B-251"], ["HT80 23 Nov 2026", "HT-80"], ["FS920 / 17 Desember 2026", "FS-920"], ["G607", "G607"], ["Q6333", "Q6333"], ["R1250 / 02 DESEMBER", "R1250"], ["Garuda 402, 28/12/2026", "402"],
+  ["GA 5 november 2026", ""], ["GA 28/12/2026", ""], ["GA 12 Nobember 2026", ""], ["SM95WK", ""], ["CG21XZ", ""], ["Flight no 402", "no 402"], ["8B - 251", "8B-251"], ["3U-3986", "3U-3986"], ["3u6617", "3U-6617"], ["8v5256", "8v5256"], ["28 Des2026", ""], ["28-Okt2026", ""], ["th2026", ""], ["jam 1030", ""], ["GA 28 12 2026", ""], ["GA 28 Dsember 2026", ""], ["QH96RJ/SEQ#106", ""], ["SEQ#0157", ""], ["02 December 202)", ""], ["HT80 23 Nov 2026", "HT-80"], ["FS920 / 17 Desember 2026", "FS-920"], ["G607", "G607"], ["Q6333", "Q6333"], ["R1250 / 02 DESEMBER", "R1250"], ["Garuda 402, 28/12/2026", "402"],
   ["20,10,2026", ""], ["21ocr26", ""], ["23Nevember", ""], ["12 Nobember 2026", ""], ["28–12–2026", ""], ["2026 12 28", ""], ["28 Disember 2026", ""], ["28 desember tahun 2026", ""], ["28DEC26/28 Desember 2026", ""], ["di 28 Desmber 2026", ""], ["DES26", ""], ["besok pagi", ""], ["", ""],
 ]) assert.equal(m.nomorPenerbangan(raw), hasil, raw);
 for (const [airport, judul] of [["Bandara Tanpa Kode", "[CSS Airline B2C] Bandara Tanpa Kode — 1.00"], ["", "[CSS Airline B2C] 1.00"], ["-", "[CSS Airline B2C] 1.00"], ["–", "[CSS Airline B2C] 1.00"], [" — ", "[CSS Airline B2C] 1.00"]]) {
