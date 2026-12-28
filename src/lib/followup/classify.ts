@@ -2,10 +2,10 @@
  * Klasifikasi otomatis jawaban survei menjadi item tindak lanjut. Murni berbasis aturan (tanpa AI, tanpa jaringan),
  * jadi hasilnya dapat diprediksi dan diuji. Pembacaan sistem boleh diubah manual oleh Management di halaman Tindak Lanjut.
  */
-import { analyzeText, tentukanKategori, type TextKind } from "./baca-teks";
+import { analyzeText, keluhanDiBest, tentukanKategori, type TextKind } from "./baca-teks";
 import { DETRACTOR_MAX, FOLLOWUP_KPI, LOW_ITEM_MAX, type FollowupClass, type Priority } from "./types";
 
-export { analyzeText, normText, type TextAnalysis, type TextKind } from "./baca-teks";
+export { analyzeText, keluhanDiBest, layakEmail, normText, type TextAnalysis, type TextKind } from "./baca-teks";
 
 /* ------------------------------------------------------------------ */
 
@@ -15,6 +15,8 @@ export interface ClassifyInput {
   issueYes: boolean; // menjawab "Ya, pernah mengalami kendala"
   improve: string;
   suggestion: string;
+  /** Jawaban "paling berkesan"; dibaca hanya untuk keluhan. */
+  best?: string;
   /** Butir yang dinilai ≤ 3. */
   lowItems: { no: number; text: string; score: number }[];
 }
@@ -69,9 +71,12 @@ export function buildSummary(i: SummaryInput, opts: { force?: boolean } = {}): {
   const extraRaw = primary === oneLine(i.improve) ? i.suggestion : i.improve;
   const extra = analyzeText(extraRaw).kind === "kosong" ? "" : oneLine(extraRaw);
   const verbatim = primary;
-  const texts = primary ? [primary] : [];
+  if (!primary && i.best && keluhanDiBest(i.best)) {
+    const t = oneLine(i.best);
+    return { summary: `Responden menyampaikan keluhan: ${clip(firstSentence(t), 140)}`, quote: `“${clip(t, 400)}”` };
+  }
 
-  if (!texts.length) {
+  if (!primary) {
     if (i.issueYes) {
       return {
         summary: "Responden menyatakan pernah mengalami kendala, tanpa uraian masalah tertulis.",

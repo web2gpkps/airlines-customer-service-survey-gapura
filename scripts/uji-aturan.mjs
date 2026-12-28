@@ -1,5 +1,5 @@
 // Tes aturan tindak lanjut. Tanpa jaringan: node --experimental-strip-types scripts/uji-aturan.mjs
-import { analyzeText, tentukanKategori } from "../src/lib/followup/baca-teks.ts";
+import { analyzeText, keluhanDiBest, layakEmail, tentukanKategori } from "../src/lib/followup/baca-teks.ts";
 
 let gagal = 0;
 let total = 0;
@@ -130,6 +130,53 @@ cek("saran, rekomendasi kosong", kat({ nps: null, suggestion: "Mohon tambah kurs
 cek("index rendah tanpa butir <=3 tidak memicu", kat({ nps: 7 }), "Apresiasi");
 cek("pujian", kat({ improve: "Sudah baik", suggestion: "Terima kasih" }), "Apresiasi");
 cek("tanpa komentar, rekomendasi kosong", kat({ nps: null }), "Apresiasi");
+
+// Putaran 4: pola dari jawaban survei nyata, dan aturan layak email.
+const PUTARAN4 = {
+  keluhan: [
+    "Gate yang suka pindah pindah", "Boarding gate sering berpindah", "Counter cek in jam 7 belum dibuka", "Gate nya jauh",
+    "Aturan 1 bagasi agak merepotkan", "Banyak nyamuk di ruang tunggu", "Kondisi AC yang sangat minim", "Ac Kurang diingin",
+    "Suara infornasi nya tdk terdengar jelas", "Counter sangat terbatas",
+  ],
+  saran: [
+    "Lebih ramah", "Lbh senyum", "Senyumnya ditambahi", "Lebih rapi lagi", "tingkatkan hospitality", "Perlu ditingkatkan lagi",
+    "Sudah bagus, tapi perlu ditingkatkan", "lebih utamakan lagi penanganan lansia", "Handling bagasi lebih smooth",
+    "Semoga tidak ada keterlambatan lagi", "Tidak ada saran selain tambah kursi",
+  ],
+  apresiasi: [
+    "sudah bagus tingkatkan lagi", "Terus tingkatkan", "Pertahankan yang sudah baik kalau bisa di tingkatkan",
+    "Tingkatkan pelayanan", "Semoga lebih baik lagi kedepannya", "Semoga makin maju", "Semoga tambah jaya", "Lebih bagus lagi",
+    "Mbaknya cantik", "Semoga mas dan mbak nya sehat selalu", "Semoga citilink terbang makin jauh lagi",
+    "tidak ada sangat baik", "Tidak ada saya sangat puas", "Tidak ada tolong dipertahankan", "GAK ADA BAGUS SEMUA",
+    "Tidak ada all good", "Tidak perlu antri", "bandaranya tidak terlalu jauh", "Segala kendala bisa di selesaikan dengan baik",
+    "Keren mba mas nya baik baik dan peduli engk galak",
+  ],
+  kosong: [
+    "tida ada", "tidak adq", "Tdk asa", "Tak de", "Tidakada", "No saran", "No koment", "N / A", "Not yet", "Belum ad",
+    "Sementara belum ada", "for this time, nothing", "gada si", "Untuk smntra tdk ada", "SEPERTINYA GA ADA", "Skip",
+  ],
+};
+for (const [harus, list] of Object.entries(PUTARAN4))
+  for (const t of list) cek(JSON.stringify(t), baca(t) === "kosong" && harus === "apresiasi" ? "apresiasi" : baca(t), harus);
+
+cek("best: aspek saja adalah pujian", keluhanDiBest("Keramahan petugas"), false);
+cek("best: lost and found adalah pujian", keluhanDiBest("Lost and found"), false);
+cek("best: kendala yang dibantu", keluhanDiBest("waktu telat boarding saya dibantu petugas"), false);
+cek("best: keluhan terang", keluhanDiBest("Pegawai counter jutek, gak ramah"), true);
+cek("best: kurang", keluhanDiBest("counter kurang banyak"), true);
+cek("keluhan di best masuk kategori", kat({ best: "counter kurang banyak" }), K);
+
+const email = (o) => layakEmail({ csi: 5, ...o }).layak;
+cek("email a: keluhan walau CSI 5", email({ improve: "Toilet kotor" }), true);
+cek("email a: saran pada CSI 4,50", email({ suggestion: "Tambah kursi", csi: 4.5 }), true);
+cek("email a: keluhan di best", email({ best: "counter kurang banyak" }), true);
+cek("email b: tanpa tulisan CSI 2,99", email({ csi: 2.99 }), true);
+cek("email b: hanya pujian CSI rendah", email({ improve: "sudah bagus", csi: 2 }), true);
+cek("email c: CSI 3,00 tanpa tulisan", email({ csi: 3 }), false);
+cek("email c: CSI 2,996 dibulatkan 3,00", email({ csi: 2.996 }), false);
+cek("email c: CSI 4,49 tanpa tulisan", email({ improve: "-", suggestion: "tidak ada", csi: 4.49 }), false);
+cek("email d: hanya pujian", email({ improve: "sudah bagus, pertahankan", best: "Keramahan petugas", csi: 4 }), false);
+cek("email: CSI kosong tanpa tulisan", email({ csi: null }), false);
 
 console.log(`${total - gagal}/${total} lulus`);
 process.exitCode = gagal ? 1 : 0;

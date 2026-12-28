@@ -178,6 +178,7 @@ export async function promoteResponse(responseId: string, klass: string): Promis
       issueYes: false,
       improve: detail.improve,
       suggestion: detail.suggestion,
+      best: detail.best,
       lowItems: detail.lowItems,
     };
     const built = buildSummary({ ...input, klass: klass as (typeof CLASSES)[number] }, { force: true });

@@ -1,6 +1,6 @@
 import type { ServerDashboardData } from "../sheets";
 import { stationCode } from "../target-shared";
-import { buildSummary, classify, formatLowItems, type Classification } from "./classify";
+import { analyzeText, buildSummary, classify, formatLowItems, keluhanDiBest, type Classification } from "./classify";
 import { pickSection, spansOf } from "./sections";
 import { FOLLOWUP_KPI, LOW_ITEM_MAX } from "./types";
 
@@ -85,16 +85,20 @@ export function buildCandidates(data: ServerDashboardData): Candidate[] {
       issueYes: false,
       improve: r.comments.improve,
       suggestion: r.comments.suggestion,
+      best: r.comments.best,
       lowItems,
     };
     const classification = classify(input);
+    // Area keluhan dibaca dari kolom yang berisi keluhan saja, supaya pujian di kolom lain tidak menentukan.
+    const keluhan = [r.comments.improve, r.comments.suggestion].filter((t) => analyzeText(t).complaint);
+    if (keluhanDiBest(r.comments.best)) keluhan.push(r.comments.best);
     const category = pickSection({
       spans,
       scores: r.scores,
       index,
       belowKpi: index !== null && Math.round(index * 100) / 100 < FOLLOWUP_KPI,
       kendala: classification.complaint,
-      text: `${r.comments.improve} ${r.comments.suggestion}`,
+      text: (keluhan.length ? keluhan : [r.comments.improve, r.comments.suggestion]).join(" "),
     });
     const built = classification.klass ? buildSummary({ ...input, klass: classification.klass }) : null;
     out.push({
