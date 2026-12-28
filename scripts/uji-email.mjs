@@ -43,7 +43,7 @@ const surat = m.susunEmail(m.jawabanEmail(d, "baru1"));
 assert.equal(surat.judul, "[CSS Airline B2C] CGK — 1.50");
 assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: 3.75 }).judul, "[CSS Airline B2C] DJB — 3.75");
 assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: null }).judul, "[CSS Airline B2C] DJB");
-for (const t of ["Tidak ada komentar tertulis", ">1,50</b></td>", ">1,50</td>", "Check-in", ">CGK</div></td>", ">X Flight : QG-123, 02-Jan-2027 | Rute: CGK-DPS | <span style=\"white-space:nowrap\">Submitted at : 02-Jan-2027 09:00 WIB</span></p>", '<p style="margin:0;font-size:11px;text-align:left;">Kepada Yth.<br>Manajemen PT Gapura Angkasa</p>']) assert.ok(surat.html.replaceAll("<wbr>", "").includes(t), t);
+for (const t of ["Tidak ada komentar tertulis", ">1,50</b></td>", ">1,50</td>", "Check-in", ">CGK</div></td>", ">X Flight : QG-123, 02-Jan-2027 | Rute: CGK-DPS | <span style=\"white-space:nowrap\">02-Jan-2027</span></p>", '<p style="margin:0;font-size:11px;text-align:left;">Kepada Yth.<br>Manajemen PT Gapura Angkasa</p>']) assert.ok(surat.html.replaceAll("<wbr>", "").includes(t), t);
 assert.ok(!surat.html.includes("<script>"), "data penumpang di-escape");
 assert.ok(surat.html.includes(">Berikut kami informasikan bahwa telah diterimanya keluhan/kritik/saran/rating rendah dari responden <b>CSS Airline - B2C:</b></p>"), "kalimat pembuka");
 assert.ok(surat.html.includes('<p style="margin:0;font-size:11px;text-align:left;">Berikut kami informasikan'), "kalimat pembuka rata kiri");
@@ -97,17 +97,17 @@ for (const [airport, judul] of [["Bandara Tanpa Kode", "[CSS Airline B2C] Bandar
   assert.equal(m.susunEmail(m.jawabanEmail(satu, "x")).judul, judul);
 }
 
-/* ---------- waktu "Submitted at" (UTC di sheet, tampil WIB) ---------- */
-assert.equal(m.waktuWib("2026-12-28 13:47:47"), "28-Des-2026 20:47 WIB");
-assert.equal(m.waktuWib("2026-12-28 3:05:00"), "28-Des-2026 10:05 WIB", "jam satu digit");
-assert.equal(m.waktuWib("2026-12-28 17:00:00"), "29-Des-2026 00:00 WIB", "tanggal bergeser, jam 24 ditulis 00");
-assert.equal(m.waktuWib("2026-12-31 18:30:00"), "01-Jan-2027 01:30 WIB", "tahun bergeser");
+/* ---------- tanggal "Submitted at" (UTC di sheet, tampil tanggal WIB) ---------- */
+assert.equal(m.tanggalWib("2026-12-28 13:47:47"), "28-Des-2026");
+assert.equal(m.tanggalWib("2026-12-28 3:05:00"), "28-Des-2026", "jam satu digit");
+assert.equal(m.tanggalWib("2026-12-28 17:00:00"), "29-Des-2026", "tanggal bergeser");
+assert.equal(m.tanggalWib("2026-12-31 18:30:00"), "01-Jan-2027", "tahun bergeser");
 for (const t of ["", "-", "besok", "28/12/2026 13:47", "2026-12-28"]) {
-  assert.equal(m.waktuWib(t), "", t);
+  assert.equal(m.tanggalWib(t), "", t);
   const h = m.susunEmail({ ...m.CONTOH, masuk: t }).html;
-  assert.ok(!h.includes("Submitted at") && !h.includes("WIB") && h.includes("Flight : "), "tanpa waktu, email tetap jadi: " + t);
+  assert.ok(!h.includes("<span") && !h.includes("| </p>") && h.includes("Flight : "), "tanpa tanggal, email tetap jadi: " + t);
 }
-assert.match(m.susunEmail({ ...m.CONTOH, airline: "", flight: "", route: "" }).html, /<\/table><p [^>]*><span [^>]*>Submitted at : 01-Jan-2027 10:05 WIB<\/span><\/p>/, "tanpa info lain: waktu tetap tampil");
+assert.match(m.susunEmail({ ...m.CONTOH, airline: "", flight: "", route: "" }).html, /<\/table><p [^>]*><span [^>]*>01-Jan-2027<\/span><\/p>/, "tanpa info lain: tanggal tetap tampil");
 
 /* ---------- alur Power Automate ---------- */
 // Tiruan ekspresi alur (diubah pemilik alur, kompatibel salam lama dan baru):
@@ -141,7 +141,7 @@ for (const [nama, o] of Object.entries({
     assert.equal(hasil, P_ALUR + isiEmail + "</body></html>", `${nama}: isi utuh`);
     for (const tag of ["div", "p", "table"]) assert.equal(hasil.split(new RegExp(`<${tag}[ >]`)).length, hasil.split(`</${tag}>`).length, `${nama}: pasangan <${tag}>`);
     const polos = hasil.replaceAll("<wbr>", "");
-    for (const t of ["Berikut kami informasikan", ">Nama Customer</th>", ">Penumpang Contoh</div>", "Maskapai Contoh Flight : XX-000, 01-Jan-2027 | Rute: CGK-DPS", "Submitted at : 01-Jan-2027 10:05 WIB", "Rating rendah pada pelayanan", ">Area Layanan</th>", 'href="https://css-airline-station-access-gapura-oneclick.pages.dev"']) {
+    for (const t of ["Berikut kami informasikan", ">Nama Customer</th>", ">Penumpang Contoh</div>", "Maskapai Contoh Flight : XX-000, 01-Jan-2027 | Rute: CGK-DPS", "01-Jan-2027</span></p>", "Rating rendah pada pelayanan", ">Area Layanan</th>", 'href="https://css-airline-station-access-gapura-oneclick.pages.dev"']) {
       if (t === ">Penumpang Contoh</div>" && o.nama !== undefined) continue;
       assert.ok(polos.includes(t), `${nama}: ${t}`);
     }
