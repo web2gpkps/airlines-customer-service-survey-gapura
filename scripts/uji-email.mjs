@@ -34,9 +34,9 @@ const surat = m.susunEmail(m.jawabanEmail(d, "baru1"));
 assert.equal(surat.judul, "[CSS Airline B2C] CGK — 1.50");
 assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: 3.75 }).judul, "[CSS Airline B2C] DJB — 3.75");
 assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: null }).judul, "[CSS Airline B2C] DJB");
-for (const t of ["Tidak ada komentar tertulis", ">1,50</b></td>", ">1,50</td>", "Check-in", ">CGK</div></td>", ">X Flight : QG-123, 02-Jan-2027 | Rute: CGK-DPS</p>", ">Yth. Manajemen PT Gapura Angkasa<br>di Tempat</p>"]) assert.ok(surat.html.replaceAll("<wbr>", "").includes(t), t);
+for (const t of ["Tidak ada komentar tertulis", ">1,50</b></td>", ">1,50</td>", "Check-in", ">CGK</div></td>", ">X Flight : QG-123, 02-Jan-2027 | Rute: CGK-DPS</p>", ">Yth. Manajemen PT Gapura Angkasa</p>", ">di Tempat</p>"]) assert.ok(surat.html.replaceAll("<wbr>", "").includes(t), t);
 assert.ok(!surat.html.includes("<script>"), "data penumpang di-escape");
-// Rating Rendah: satu baris per area, rata-rata semua jawaban di area itu, tanpa teks pertanyaan.
+// Rating rendah: satu baris per area, rata-rata semua jawaban di area itu, tanpa teks pertanyaan.
 for (const t of ["Mohon dapat ditindaklanjuti", "Hormat kami", "Kantor Cabang PT", "Maskapai:", "Penerbangan:"]) assert.ok(!surat.html.includes(t), "dihapus: " + t);
 // Info penerbangan di bawah tabel; data kosong tidak meninggalkan label menggantung.
 for (const [o, baris] of [[{ airline: "Citilink", flight: "QG 965", route: "DJB CGK" }, "Citilink Flight : QG-965 | Rute: DJB-CGK"], [{ airline: "", flight: "QG 965", route: "DJB CGK" }, "Flight : QG-965 | Rute: DJB-CGK"], [{ airline: "Citilink", flight: "-", route: "" }, "Citilink"]]) {
@@ -49,6 +49,8 @@ const panjang = m.susunEmail({ ...m.CONTOH, nama: "Namapanjangsekalitanpaspasi",
 assert.ok(panjang.includes(">Namapanjangs<wbr>ekalitanpasp<wbr>asi</div>"));
 assert.ok(panjang.includes('<a href="mailto:nama.panjang_sekali@contohdomain.co.id"') && panjang.includes(">nama.<wbr>panjang_<wbr>sekali@<wbr>contohdomain.<wbr>co.<wbr>id</a>"));
 assert.ok(!m.susunEmail({ ...m.CONTOH, nama: "<b>x</b>" }).html.includes("<b>x"), "tetap di-escape");
+// Teks di luar tabel rata kanan-kiri, isi tabel tetap rata kiri.
+assert.ok(!/<p (?![^>]*text-align:justify)/.test(panjang) && !/<t[hd] (?![^>]*text-align:left)/.test(panjang));
 // Emoji tidak boleh terbelah oleh <wbr>.
 const emoji = m.susunEmail({ ...m.CONTOH, komentar: ["Terimakasih🙏🙏🙏"] }).html;
 assert.ok(emoji.isWellFormed() && !/[\uD800-\uDBFF]<wbr>/.test(emoji) && emoji.replaceAll("<wbr>", "").includes("Terimakasih🙏🙏🙏"));
@@ -66,13 +68,13 @@ assert.ok(!surat.html.includes("&amp;amp;"));
 assert.match(m.susunEmail(m.jawabanEmail(d, "baru2")).html, />Area Layanan<\/th>.*>Nilai<\/th><\/tr><tr><td colspan="2" [^>]*>Tidak ada penilaian area layanan bernilai rendah<\/td><\/tr><\/table>/);
 assert.ok(!m.susunEmail({ ...m.CONTOH, station: "A|B" }).judul.includes("|"));
 // Jarak: 1 baris kosong di antara bagian, 0 di dalam bagian; tautan dashboard penutup.
-const KOSONG = '<p style="margin:0;font-size:11px;">&nbsp;</p>';
+const KOSONG = '<p style="margin:0;font-size:11px;text-align:justify;">&nbsp;</p>';
 for (const id of ["baru1", "baru2"]) {
   const bagian = m.susunEmail(m.jawabanEmail(d, id)).html.replace(/^<div[^>]*>|<\/div>$/g, "").split(KOSONG);
   assert.deepEqual(bagian.map((b) => (b ? 1 : 0)), [1, 1, 1, 1, 1], "letak baris kosong");
   const [salam, , utama, rating, dashboard] = bagian;
-  assert.ok(salam.includes("di Tempat") && utama.includes("</table><p ") && rating.includes("Rating Rendah") && rating.endsWith("</table>"));
-  assert.equal(rating.includes("rating rendah pada pelayanan:"), id === "baru1", "kalimat hanya bila ada nilai rendah");
+  assert.ok(salam.includes("di Tempat") && utama.includes("</table><p ") && rating.includes("<b>Rating rendah pada pelayanan:</b></p><table ") && rating.endsWith("</table>"));
+  assert.equal(rating.split("</p>").length, 2, "judul satu baris, lalu tabel");
   assert.ok(dashboard.includes('<a href="https://css-airline-station-access-gapura-oneclick.pages.dev"') && dashboard.endsWith(".pages.dev</a>&nbsp;</p>"), "tidak ada apa pun setelah tautan");
 }
 assert.equal(m.rapikanPenerbangan("ga402/12/01/2027"), "GA-402, 12-Jan-2027");
