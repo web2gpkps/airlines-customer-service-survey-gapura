@@ -43,7 +43,7 @@ const surat = m.susunEmail(m.jawabanEmail(d, "baru1"));
 assert.equal(surat.judul, "[CSS Airline B2C] CGK — 1.50");
 assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: 3.75 }).judul, "[CSS Airline B2C] DJB — 3.75");
 assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: null }).judul, "[CSS Airline B2C] DJB");
-for (const t of ["Tidak ada komentar tertulis", ">1,50</b></td>", ">1,50</td>", "Check-in", ">CGK</div></td>", ">X Flight : QG-123, 02-Jan-2027 | Rute: CGK-DPS</p>", '<p style="margin:0;font-size:11px;text-align:left;">Kepada Yth.<br>Manajemen PT Gapura Angkasa</p>']) assert.ok(surat.html.replaceAll("<wbr>", "").includes(t), t);
+for (const t of ["Tidak ada komentar tertulis", ">1,50</b></td>", ">1,50</td>", "Check-in", ">CGK</div></td>", ">X Flight : QG-123, 02-Jan-2027 | Rute: CGK-DPS | <span style=\"white-space:nowrap\">Submitted at : 02-Jan-2027 09:00 WIB</span></p>", '<p style="margin:0;font-size:11px;text-align:left;">Kepada Yth.<br>Manajemen PT Gapura Angkasa</p>']) assert.ok(surat.html.replaceAll("<wbr>", "").includes(t), t);
 assert.ok(!surat.html.includes("<script>"), "data penumpang di-escape");
 assert.ok(surat.html.includes(">Berikut kami informasikan bahwa telah diterimanya keluhan/kritik/saran/rating rendah dari responden <b>CSS Airline - B2C:</b></p>"), "kalimat pembuka");
 assert.ok(surat.html.includes('<p style="margin:0;font-size:11px;text-align:left;">Berikut kami informasikan'), "kalimat pembuka rata kiri");
@@ -51,17 +51,17 @@ assert.ok(surat.html.includes('<p style="margin:0;font-size:11px;text-align:left
 for (const t of ["Mohon dapat ditindaklanjuti", "Hormat kami", "Kantor Cabang PT", "Maskapai:", "Penerbangan:"]) assert.ok(!surat.html.includes(t), "dihapus: " + t);
 // Info penerbangan di bawah tabel; data kosong tidak meninggalkan label menggantung.
 for (const [o, baris] of [[{ airline: "Citilink", flight: "QG 965", route: "DJB CGK" }, "Citilink Flight : QG-965 | Rute: DJB-CGK"], [{ airline: "", flight: "QG 965", route: "DJB CGK" }, "Flight : QG-965 | Rute: DJB-CGK"], [{ airline: "Citilink", flight: "-", route: "" }, "Citilink"]]) {
-  const h = m.susunEmail({ ...m.CONTOH, station: "DJB", ...o }).html.replaceAll("<wbr>", "");
+  const h = m.susunEmail({ ...m.CONTOH, masuk: "", station: "DJB", ...o }).html.replaceAll("<wbr>", "");
   assert.ok(h.includes(">DJB</div></td>") && new RegExp(`</table><p [^>]*>${baris.replace("|", "\\|")}</p>`).test(h), baris);
 }
-assert.match(m.susunEmail({ ...m.CONTOH, station: "", airline: "", flight: "", route: "-" }).html, />-<\/div><\/td>.*<\/table><p [^>]*>&nbsp;<\/p>/);
+assert.match(m.susunEmail({ ...m.CONTOH, station: "", airline: "", flight: "", route: "-", masuk: "" }).html, />-<\/div><\/td>.*<\/table><p [^>]*>&nbsp;<\/p>/);
 // Teks panjang tanpa spasi harus bisa patah walau klien email membuang style (wbr).
 const panjang = m.susunEmail({ ...m.CONTOH, nama: "Namapanjangsekalitanpaspasi", email: "nama.panjang_sekali@contohdomain.co.id" }).html;
 assert.ok(panjang.includes(">Namapanjangs<wbr>ekalitanpasp<wbr>asi</div>"));
 assert.ok(panjang.includes('<a href="mailto:nama.panjang_sekali@contohdomain.co.id"') && panjang.includes(">nama.<wbr>panjang_<wbr>sekali@<wbr>contohdomain.<wbr>co.<wbr>id</a>"));
 assert.ok(!m.susunEmail({ ...m.CONTOH, nama: "<b>x</b>" }).html.includes("<b>x"), "tetap di-escape");
 // Teks di luar tabel rata kanan-kiri (kecuali kalimat pembuka), isi tabel tetap rata kiri.
-assert.ok(!/<p (?![^>]*text-align:justify)(?![^>]*>(?:Berikut kami|Kepada Yth))/.test(panjang) && !/<t[hd] (?![^>]*text-align:left)/.test(panjang));
+assert.ok(!/<p (?![^>]*text-align:justify)(?![^>]*color:#4a5a53)(?![^>]*>(?:Berikut kami|Kepada Yth))/.test(panjang) && !/<t[hd] (?![^>]*text-align:left)/.test(panjang));
 // Emoji tidak boleh terbelah oleh <wbr>.
 const emoji = m.susunEmail({ ...m.CONTOH, komentar: ["Terimakasih🙏🙏🙏"] }).html;
 assert.ok(emoji.isWellFormed() && !/[\uD800-\uDBFF]<wbr>/.test(emoji) && emoji.replaceAll("<wbr>", "").includes("Terimakasih🙏🙏🙏"));
@@ -97,6 +97,18 @@ for (const [airport, judul] of [["Bandara Tanpa Kode", "[CSS Airline B2C] Bandar
   assert.equal(m.susunEmail(m.jawabanEmail(satu, "x")).judul, judul);
 }
 
+/* ---------- waktu "Submitted at" (UTC di sheet, tampil WIB) ---------- */
+assert.equal(m.waktuWib("2026-12-28 13:47:47"), "28-Des-2026 20:47 WIB");
+assert.equal(m.waktuWib("2026-12-28 3:05:00"), "28-Des-2026 10:05 WIB", "jam satu digit");
+assert.equal(m.waktuWib("2026-12-28 17:00:00"), "29-Des-2026 00:00 WIB", "tanggal bergeser, jam 24 ditulis 00");
+assert.equal(m.waktuWib("2026-12-31 18:30:00"), "01-Jan-2027 01:30 WIB", "tahun bergeser");
+for (const t of ["", "-", "besok", "28/12/2026 13:47", "2026-12-28"]) {
+  assert.equal(m.waktuWib(t), "", t);
+  const h = m.susunEmail({ ...m.CONTOH, masuk: t }).html;
+  assert.ok(!h.includes("Submitted at") && !h.includes("WIB") && h.includes("Flight : "), "tanpa waktu, email tetap jadi: " + t);
+}
+assert.match(m.susunEmail({ ...m.CONTOH, airline: "", flight: "", route: "" }).html, /<\/table><p [^>]*><span [^>]*>Submitted at : 01-Jan-2027 10:05 WIB<\/span><\/p>/, "tanpa info lain: waktu tetap tampil");
+
 /* ---------- alur Power Automate ---------- */
 // Tiruan ekspresi alur (diubah pemilik alur, kompatibel salam lama dan baru):
 // C = join(skip(split(B,'Yth.'),1),'Yth.'); C memuat "Station" dan "pages.dev" ? <div><p> + salam + C : B.
@@ -129,7 +141,7 @@ for (const [nama, o] of Object.entries({
     assert.equal(hasil, P_ALUR + isiEmail + "</body></html>", `${nama}: isi utuh`);
     for (const tag of ["div", "p", "table"]) assert.equal(hasil.split(new RegExp(`<${tag}[ >]`)).length, hasil.split(`</${tag}>`).length, `${nama}: pasangan <${tag}>`);
     const polos = hasil.replaceAll("<wbr>", "");
-    for (const t of ["Berikut kami informasikan", ">Nama Customer</th>", ">Penumpang Contoh</div>", "Maskapai Contoh Flight : XX-000, 01-Jan-2027 | Rute: CGK-DPS", "Rating rendah pada pelayanan", ">Area Layanan</th>", 'href="https://css-airline-station-access-gapura-oneclick.pages.dev"']) {
+    for (const t of ["Berikut kami informasikan", ">Nama Customer</th>", ">Penumpang Contoh</div>", "Maskapai Contoh Flight : XX-000, 01-Jan-2027 | Rute: CGK-DPS", "Submitted at : 01-Jan-2027 10:05 WIB", "Rating rendah pada pelayanan", ">Area Layanan</th>", 'href="https://css-airline-station-access-gapura-oneclick.pages.dev"']) {
       if (t === ">Penumpang Contoh</div>" && o.nama !== undefined) continue;
       assert.ok(polos.includes(t), `${nama}: ${t}`);
     }
