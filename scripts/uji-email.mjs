@@ -34,13 +34,16 @@ const surat = m.susunEmail(m.jawabanEmail(d, "baru1"));
 assert.equal(surat.judul, "[CSS Airline B2C] CGK — 1.50");
 assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: 3.75 }).judul, "[CSS Airline B2C] DJB — 3.75");
 assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: null }).judul, "[CSS Airline B2C] DJB");
-for (const t of ["Tidak ada komentar tertulis", ">1,50</b></td>", ">1,50</td>", "Check-in", ">CGK | X Flight : QG-123, 02-Jan-2027 | Rute: CGK-DPS</td>", ">Yth. Manajemen PT Gapura Angkasa<br>di Tempat</p>"]) assert.ok(surat.html.includes(t), t);
+for (const t of ["Tidak ada komentar tertulis", ">1,50</b></td>", ">1,50</td>", "Check-in", ">CGK | X Flight : QG-123, 02-Jan-2027 | Rute: CGK-DPS</div></td>", ">Yth. Manajemen PT Gapura Angkasa<br>di Tempat</p>"]) assert.ok(surat.html.includes(t), t);
 assert.ok(!surat.html.includes("<script>"), "data penumpang di-escape");
 // Rating Rendah: satu baris per area, rata-rata semua jawaban di area itu, tanpa teks pertanyaan.
 for (const t of ["Mohon dapat ditindaklanjuti", "Hormat kami", "Kantor Cabang PT", "Maskapai:", "Penerbangan:", "rating rendah pada pelayanan"]) assert.ok(!surat.html.includes(t), "dihapus: " + t);
 // Data kosong tidak meninggalkan label menggantung.
-for (const [o, isiSel] of [[{ airline: "", flight: "QG 965", route: "DJB CGK" }, "DJB | Flight : QG-965 | Rute: DJB-CGK"], [{ airline: "Citilink", flight: "-", route: "" }, "DJB | Citilink"], [{ airline: "", flight: "", route: "-" }, "DJB"]]) assert.ok(m.susunEmail({ ...m.CONTOH, station: "DJB", ...o }).html.includes(`>${isiSel}</td>`), isiSel);
-assert.ok(m.susunEmail({ ...m.CONTOH, station: "", airline: "", flight: "", route: "" }).html.includes(">-</td>"));
+for (const [o, isiSel] of [[{ airline: "", flight: "QG 965", route: "DJB CGK" }, "DJB | Flight : QG-965 | Rute: DJB-CGK"], [{ airline: "Citilink", flight: "-", route: "" }, "DJB | Citilink"], [{ airline: "", flight: "", route: "-" }, "DJB"]]) assert.ok(m.susunEmail({ ...m.CONTOH, station: "DJB", ...o }).html.includes(`>${isiSel}</div></td>`), isiSel);
+assert.ok(m.susunEmail({ ...m.CONTOH, station: "", airline: "", flight: "", route: "" }).html.includes(">-</div></td>"));
+// Teks panjang tanpa spasi (nama, penerbangan, rute) harus boleh patah supaya tabel muat di HP.
+const panjang = m.susunEmail({ ...m.CONTOH, nama: "Namapanjangtanpaspasi", flight: "QG965CGKDPSTERLAMBATSEKALI", route: "jakartakedenpasarpulangpergi" }).html;
+for (const t of ["Namapanjangtanpaspasi", "QG965CGKDPSTERLAMBATSEKALI", "jakartakedenpasarpulangpergi"]) assert.match(panjang, new RegExp(`<div style="overflow-wrap:anywhere;word-break:break-word">(?:(?!</div>).)*${t}`), t);
 for (const t of ["Antrean", "ramah", "Pertanyaan", " / 5"]) assert.ok(!surat.html.includes(t), "tanpa: " + t);
 const dua = data([jwb("y", "2027-01-02 02:00:00", { scores: [2, 5, 4, 5, null, null] })]);
 dua.segments.airline.sections = ["Area A", "Area B", "Area C"].map((title) => ({ title, statements: [{ text: "soal satu" }, { text: "soal dua" }] }));

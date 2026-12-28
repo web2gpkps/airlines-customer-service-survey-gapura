@@ -138,7 +138,7 @@ const tabel = (judul: string[], baris: string[][], kosong = "") =>
   `</table>`;
 
 /** Email, tautan, dan teks panjang boleh patah di mana saja supaya tabel muat di layar HP. */
-const patah = (html: string) => `<div style="overflow-wrap:anywhere">${html}</div>`;
+const patah = (html: string) => `<div style="overflow-wrap:anywhere;word-break:break-word">${html}</div>`;
 
 /** Isi kosong atau hanya tanda hubung dianggap tidak ada, supaya tidak ada label menggantung. */
 const isi = (s: string) => (/^[\s\p{Pd}−]*$/u.test(s) ? "" : s.trim());
@@ -169,7 +169,7 @@ export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
     KOSONG +
     tabel(
       ["Station", "Nama Customer", "Kontak", "Feedback Kritik/<wbr>Saran/<wbr>Keluhan/<wbr>Rekomendasi", "CSI"],
-      [[esc(selStation(station, j)), esc(j.nama || "-"), patah(kontak), patah(komentar), `<b style="white-space:nowrap">${j.csi === null ? "-" : formatIndex(j.csi)}</b>`]],
+      [[patah(esc(selStation(station, j))), patah(esc(j.nama || "-")), patah(kontak), patah(komentar), `<b style="white-space:nowrap">${j.csi === null ? "-" : formatIndex(j.csi)}</b>`]],
     ) +
     KOSONG +
     p("<b>Rating Rendah</b>", "color:#0f3d2e;") +
