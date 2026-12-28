@@ -205,6 +205,14 @@ for (const t of ["mohon d pertahankan", "Selalu jaya gapura pku", "garuda smakin
   cek(`bukan masukan ${JSON.stringify(t)}`, analyzeText(t).kind === "masukan" || analyzeText(t).complaint, false);
   cek(`tidak diemail ${JSON.stringify(t)}`, email({ improve: t, csi: 1 }), false);
 }
+// Keputusan pemilik: keluhan soal survei dan soal maskapai lain tetap keluhan/saran dan diemail.
+for (const t of ["survei terlalu panjang", "Survey is too long", "ini survey kepanjangaaaaannnn", "Pelayanan bagus, tapi survei terlalu panjang",
+  "Pertanyaan survei banyak sekali", "Daftar pertanyaan seharusnya dipersingkat", "Lion air grup kecuali batik air adalah sampah",
+  "Lion Air sering delay", "maskapai lain jelek", "Citilink bagus, Lion parah",
+  "Khusus lion grup ..saya tidak akan naik lagi kecuali terpaksa..untuk Citilink sangat baik pelayanan nya"]) {
+  cek(`masukan ${JSON.stringify(t)}`, analyzeText(t).kind, "masukan");
+  cek(`diemail ${JSON.stringify(t)}`, email({ improve: t, csi: 5 }), true);
+}
 cek("semoga antrian tidak panjang = masukan", analyzeText("semoga antrian tidak panjang").kind, "masukan");
 cek("Tingkatkan = Saran", kat({ improve: "Tingkatkan" }), S);
 cek("email: Good job CSI 1", email({ improve: "Good job", csi: 1 }), false);
