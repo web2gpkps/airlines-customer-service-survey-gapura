@@ -172,7 +172,9 @@ export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
     KOSONG +
     p("Hormat kami,<br>Customer Service PT Gapura Angkasa") +
     `</div>`;
-  return { judul: `[CSS Airline] ${station ? `${station} - ` : ""}Eskalasi Feedback Penumpang`, html };
+  // Subjek pilihan pemilik: "[CSS Airline] DJB — 3.75" (CSI memakai titik, hanya di subjek).
+  const judul = [station, j.csi === null ? "" : formatIndex(j.csi).replace(",", ".")].filter(Boolean).join(" — ");
+  return { judul: `[CSS Airline] ${judul}`.trim(), html };
 }
 
 /** Data karangan untuk mode uji; tidak berasal dari penumpang mana pun. */
