@@ -351,11 +351,14 @@ export function buildSlidesPdf(data: ServerDashboardData, scope: ReportScope): B
       let y = TOP + 14;
       for (const { r, text } of items) {
         const quote = `"${text.replace(/\s+/g, " ")}"`;
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(10.5);
         const lines = Math.min(4, (doc.splitTextToSize(t(quote), cw - 6) as string[]).length);
-        const h = lines * 10.5 * 0.3528 * 1.25 + 9;
+        const h = lines * 10.5 * 0.3528 * 1.25 + 13;
         if (y + h > BOTTOM) break;
         const used = tx(quote, x + 3, y, 10.5, { maxW: cw - 6, maxLines: 4 });
         tx(`${r.date ? formatDate(r.date) : "-"}${r.airline ? ` · ${r.airline}` : ""}`, x + 3, y + used + 1, 8.5, { color: MUTED, maxW: cw - 6, maxLines: 1 });
+        tx(`Flight Number: ${r.flight.replace(/\s+/g, " ") || "-"}`, x + 3, y + used + 5, 8.5, { color: MUTED, maxW: cw - 6, maxLines: 1 });
         y += h + 2;
         doc.setDrawColor(...LINE);
         doc.setLineWidth(0.2);

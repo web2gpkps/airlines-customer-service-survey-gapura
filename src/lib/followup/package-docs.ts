@@ -94,22 +94,24 @@ export function buildPackagePdf(pkg: PackageRecord, items: FollowupItem[], conta
     columnStyles: {
       0: { cellWidth: 7 },
       1: { cellWidth: 22, font: "courier" },
-      2: { cellWidth: 18 },
-      3: { cellWidth: 16 },
-      4: { cellWidth: 34 },
-      5: { cellWidth: 54 },
-      6: { cellWidth: 34 },
-      7: { cellWidth: 19 },
-      8: { cellWidth: 24, fillColor: SUNKEN },
-      9: { cellWidth: 45, fillColor: SUNKEN },
+      2: { cellWidth: 17 },
+      3: { cellWidth: 15 },
+      4: { cellWidth: 33 },
+      5: { cellWidth: 28 },
+      6: { cellWidth: 44 },
+      7: { cellWidth: 28 },
+      8: { cellWidth: 18 },
+      9: { cellWidth: 22, fillColor: SUNKEN },
+      10: { cellWidth: 39, fillColor: SUNKEN },
     },
-    head: [["No", "ID Case", "Tgl survei", "Prioritas", "Penumpang (nama, HP, email)", "Ringkasan feedback", "Butir skor 3 atau kurang", "Batas", "Status", "Tindakan"]],
+    head: [["No", "ID Case", "Tgl survei", "Prioritas", "Penumpang (nama, HP, email)", "Maskapai / Airline, Flight Number", "Ringkasan feedback", "Butir skor 3 atau kurang", "Batas", "Status", "Tindakan"]],
     body: rows.map((i, k) => [
       String(k + 1),
       i.id,
       formatDate(i.date),
       i.priority,
       t(contactText(contacts.get(i.id))),
+      t(clip(i.airline || "-", 60) + "\n" + clip(i.flight || "-", 60)),
       t(rowFeedback(pkg, i)),
       t(clip(i.lowItems === "Tidak ada" ? "-" : i.lowItems, 170)),
       formatDate(packageDue(i, pkg.createdAt)),
@@ -157,7 +159,7 @@ export async function buildPackageExcel(pkg: PackageRecord, items: FollowupItem[
   wb.created = new Date(pkg.createdAt);
   const ws = wb.addWorksheet("Tindak Lanjut", { views: [{ state: "frozen", ySplit: 5, xSplit: 1 }], properties: { tabColor: { argb: BRAND } } });
 
-  const widths = [16, 13, 11, 24, 18, 26, 62, 38, 20, 26, 14, 24, 52, 15, 22];
+  const widths = [16, 13, 11, 24, 18, 26, 62, 38, 22, 24, 26, 14, 24, 52, 15, 22];
   ws.columns = widths.map((width) => ({ width }));
   const font = (extra: Partial<ExcelJS.Font> = {}): Partial<ExcelJS.Font> => ({ name: FONT, size: 10, ...extra });
 
@@ -185,10 +187,10 @@ export async function buildPackageExcel(pkg: PackageRecord, items: FollowupItem[
   // Baris 4 sengaja kosong sebagai spasi; judul tabel di baris 5. Petunjuk lengkap ada di sheet "Petunjuk".
   ws.getRow(4).height = 8;
 
-  const head = ["ID Case", "Tanggal Survei", "Prioritas", "Nama Penumpang", "No. HP", "Email", "Ringkasan Feedback", "Butir Skor ≤ 3", "Maskapai", "Rute", "Batas Tindak Lanjut", "Status", "Tindakan Tindak Lanjut", "Tanggal Selesai", "PIC Cabang"];
+  const head = ["ID Case", "Tanggal Survei", "Prioritas", "Nama Penumpang", "No. HP", "Email", "Ringkasan Feedback", "Butir Skor ≤ 3", "Maskapai / Airline", "Flight Number", "Rute", "Batas Tindak Lanjut", "Status", "Tindakan Tindak Lanjut", "Tanggal Selesai", "PIC Cabang"];
   const col = (name: string) => head.indexOf(name);
   const INPUT_FROM = col("Status");
-  const WRAP = [col("Ringkasan Feedback"), col("Butir Skor ≤ 3"), col("Tindakan Tindak Lanjut")];
+  const WRAP = [col("Ringkasan Feedback"), col("Butir Skor ≤ 3"), col("Maskapai / Airline"), col("Flight Number"), col("Tindakan Tindak Lanjut")];
   const HEAD_ROW = 5;
   const hr = ws.getRow(HEAD_ROW);
   head.forEach((h, c) => {
@@ -212,6 +214,7 @@ export async function buildPackageExcel(pkg: PackageRecord, items: FollowupItem[
       rowFeedback(pkg, i),
       i.lowItems === "Tidak ada" ? "" : clip(i.lowItems, 300),
       i.airline,
+      i.flight,
       i.route,
       packageDue(i, pkg.createdAt),
       "",
@@ -270,15 +273,16 @@ export const para = (inner: string, after = 0) => `<w:p><w:pPr><w:spacing w:befo
 const WORD_COLS: [string, number, boolean][] = [
   ["No", 500, false],
   ["ID Case", 1300, false],
-  ["Tgl Survei", 1000, false],
+  ["Tgl Survei", 900, false],
   ["Prioritas", 900, false],
-  ["Penumpang (nama, HP, email)", 2300, false],
-  ["Ringkasan Feedback", 3100, false],
+  ["Penumpang (nama, HP, email)", 2000, false],
+  ["Maskapai / Airline, Flight Number", 1500, false],
+  ["Ringkasan Feedback", 2400, false],
   ["Batas", 1000, false],
-  ["Status", 1400, true],
-  ["Tindakan", 2000, true],
+  ["Status", 1300, true],
+  ["Tindakan", 1800, true],
   ["Tanggal Selesai", 1100, true],
-  ["Evidence (nama berkas)", 1104, true],
+  ["Evidence (nama berkas)", 1004, true],
 ];
 
 export function wCell(text: string, w: number, o: { head?: boolean; input?: boolean; b?: boolean; color?: string } = {}) {
@@ -337,6 +341,7 @@ export async function buildPackageWord(pkg: PackageRecord, items: FollowupItem[]
           formatDate(i.date),
           i.priority,
           contactText(contacts.get(i.id)),
+          `${i.airline || "-"}\n${i.flight || "-"}`,
           feedback + low,
           formatDate(packageDue(i, pkg.createdAt)),
           "",

@@ -352,9 +352,9 @@ export function buildPdf(data: ServerDashboardData, scope: ReportScope): Buffer 
     for (const [title, items] of groups) {
       if (!items.length) continue;
       table({
-        head: [[title, "Tanggal", "Maskapai"]],
-        body: items.slice(0, 15).map(({ r, text: c }) => [t(c), r.date ? formatDate(r.date) : "-", r.airline || "-"]),
-        columnStyles: { 1: { cellWidth: 26 }, 2: { cellWidth: 30 } },
+        head: [[title, "Tanggal", "Maskapai / Airline", "Flight Number"]],
+        body: items.slice(0, 15).map(({ r, text: c }) => [t(c), r.date ? formatDate(r.date) : "-", r.airline || "-", t(r.flight || "-")]),
+        columnStyles: { 1: { cellWidth: 22 }, 2: { cellWidth: 30 }, 3: { cellWidth: 32 } },
       });
     }
   }
