@@ -1,0 +1,136 @@
+// Uji email eskalasi: aturan, templat, endpoint, dan Apps Script dengan layanan tiruan. Tidak ada email yang dikirim.
+// Jalankan: node --experimental-strip-types --no-warnings --import ./scripts/ts-resolve.mjs scripts/uji-email.mjs
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { register } from "node:module";
+import vm from "node:vm";
+
+const src = new URL("../src/", import.meta.url).href;
+register(`data:text/javascript,export const resolve = (s, c, next) => next(s.startsWith("@/") ? "${src}" + s.slice(2) + ".ts" : s, c);`);
+const m = await import("../src/lib/followup/email-eskalasi.ts");
+
+/* ---------- aturan ---------- */
+assert.equal(m.bacaAktifSejak(undefined), null);
+assert.equal(m.bacaAktifSejak("besok"), null);
+assert.equal(m.bacaAktifSejak("2027-01-02T08:00:00"), null, "tanpa zona ditolak");
+assert.equal(m.bacaAktifSejak("2027-01-02"), Date.parse("2027-01-01T17:00:00Z"));
+const aktif = m.bacaAktifSejak("2027-01-02T08:00:00+07:00"); // = 01:00 UTC
+
+const jwb = (id, submittedAt, o = {}) => ({ id, submittedAt, rowIndex: o.rowIndex ?? 0, airport: "( CGK ) - x", airline: "X", flight: "QG 123 2 Januari 2027", route: "CGK - DPS", scores: o.scores ?? [5, 5], comments: { best: "", improve: o.improve ?? "", suggestion: "" } });
+const data = (responses) => ({ segments: { airline: { responses, rows: [["<script>alert(1)</script>", "08x", "a@b.c"]], headers: ["Nama Penumpang", "Nomor HP", "Email"], sections: [{ title: "Check-in", statements: [{ text: "Antrean" }, { text: "Petugas &amp; ramah" }] }] } } });
+const d = data([
+  jwb("baru2", "2027-01-02 03:00:00", { improve: "Toilet kotor" }),
+  jwb("lama", "2027-01-02 00:59:59", { improve: "Toilet kotor" }),
+  jwb("tanpaWaktu", "", { improve: "Toilet kotor" }),
+  jwb("puji", "2027-01-02 02:00:00", { improve: "sudah bagus" }),
+  jwb("baru1", "2027-01-02 02:00:00", { scores: [1, 2] }),
+  jwb("airline-7", "2027-01-02 02:00:00", { improve: "Toilet kotor" }),
+]);
+assert.deepEqual(m.daftarEmail(d, aktif), ["baru1", "baru2"], "hanya layak, setelah aktivasi, paling lama dulu");
+assert.deepEqual(m.daftarEmail(d, null), []);
+
+/* ---------- templat ---------- */
+const surat = m.susunEmail(m.jawabanEmail(d, "baru1"));
+assert.equal(surat.judul, "[CSS Airline] CGK - Eskalasi Feedback Penumpang");
+for (const t of ["Tidak ada komentar tertulis", "<b>1,50</b>", "1 / 5", "2 / 5", "Check-in", "Penerbangan: QG-123, 02-Jan-2027 | Rute: CGK-DPS"]) assert.ok(surat.html.includes(t), t);
+assert.ok(!surat.html.includes("<script>"), "data penumpang di-escape");
+assert.ok(!surat.html.includes("&amp;amp;"));
+assert.ok(m.susunEmail(m.jawabanEmail(d, "baru2")).html.includes("Tidak ada pertanyaan bernilai rendah"));
+assert.ok(!m.susunEmail({ ...m.CONTOH, station: "A|B" }).judul.includes("|"));
+assert.equal(m.rapikanPenerbangan("ga402/12/01/2027"), "GA-402, 12-Jan-2027");
+assert.equal(m.rapikanPenerbangan("besok pagi"), "besok pagi");
+assert.equal(m.rapikanRute("cgk dps"), "CGK-DPS");
+
+/* ---------- endpoint ---------- */
+const { POST } = await import("../src/app/api/email-eskalasi/route.ts");
+const panggil = (kunci, body = {}) => POST(new Request("http://x/api/email-eskalasi", { method: "POST", headers: kunci ? { authorization: `Bearer ${kunci}` } : {}, body: JSON.stringify(body) }));
+delete process.env.EMAIL_ESKALASI_KEY;
+assert.equal((await panggil("apa")).status, 503);
+process.env.EMAIL_ESKALASI_KEY = "k".repeat(32);
+delete process.env.EMAIL_ESKALASI_AKTIF_SEJAK;
+assert.equal((await panggil("")).status, 401);
+assert.equal((await panggil("salah")).status, 401);
+assert.deepEqual(await (await panggil("k".repeat(32))).json(), { aktif: false, ids: [] });
+assert.ok((await (await panggil("k".repeat(32), { contoh: true })).json()).html.includes("data contoh"));
+
+/* ---------- Apps Script ---------- */
+const gas = readFileSync(new URL("../integrations/apps-script-email-eskalasi.gs", import.meta.url), "utf8");
+function dunia(ids) {
+  const w = { ids, rows: [["ID", "Status", "Tanggal WIB", "Waktu"]], mail: [], gagal: false, terkunci: false, hari: "2027-01-02", props: { EMAIL_ENDPOINT_URL: "https://x", EMAIL_ENDPOINT_KEY: "k", EMAIL_KODE: "UJI", EMAIL_LOG_ID: "log" } };
+  const sheet = {
+    getLastRow: () => w.rows.length,
+    getRange: (r, c, n = 1, lebar = 1) => {
+      const range = {
+        getDisplayValues: () => w.rows.slice(r - 1, r - 1 + n).map((x) => x.slice(c - 1, c - 1 + lebar)),
+        setNumberFormat: () => range,
+        setValues: (v) => (w.rows[r - 1] = [...v[0]]),
+        setValue: (v) => (w.rows[r - 1][c - 1] = v),
+      };
+      return range;
+    },
+    deleteRow: (n) => w.rows.splice(n - 1, 1),
+  };
+  const ctx = {
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => w.props[k] ?? null }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => !w.terkunci, releaseLock() {} }) },
+    SpreadsheetApp: { openById: () => ({ getSheets: () => [sheet] }), flush() {} },
+    Utilities: { formatDate: () => w.hari },
+    MailApp: { getRemainingDailyQuota: () => 1000, sendEmail: (e) => { if (w.gagal) throw new Error("gagal kirim"); w.mail.push(e); } },
+    UrlFetchApp: {
+      fetch: (_u, o) => {
+        const b = JSON.parse(o.payload);
+        const isi = b.contoh ? { judul: "Contoh", html: "h" } : b.id ? { judul: `J ${b.id}`, html: "h" } : { ids: w.ids };
+        return { getResponseCode: () => 200, getContentText: () => JSON.stringify(isi) };
+      },
+    },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(gas, ctx);
+  w.jalan = () => ctx.kirimEskalasi();
+  w.uji = () => ctx.kirimUji();
+  return w;
+}
+
+let w = dunia(["a", "b"]);
+w.jalan();
+w.jalan();
+assert.deepEqual(w.mail.map((e) => e.subject), ["CSSSINYAL UJI | J a", "CSSSINYAL UJI | J b"], "berurutan, tidak kirim ulang");
+assert.equal(w.mail[0].to, "customer.service@gapura.id");
+
+w = dunia(["a", "b"]);
+w.gagal = true;
+assert.throws(w.jalan, /gagal kirim/);
+assert.equal(w.rows.length, 1, "gagal tidak ditandai");
+w.gagal = false;
+w.jalan();
+assert.deepEqual(w.rows.slice(1).map((r) => r.slice(0, 2)), [["a", "terkirim"], ["b", "terkirim"]]);
+
+w = dunia(["a", "b"]);
+w.rows.push(["a", "mengirim", "2027-01-01", ""]);
+w.jalan();
+assert.equal(w.mail.length, 1, "pengiriman yang terputus tidak diulang");
+
+w = dunia(Array.from({ length: 130 }, (_, i) => `n${i}`));
+w.jalan();
+w.jalan();
+assert.equal(w.mail.length, 100, "maksimal 100 per hari");
+w.hari = "2027-01-03";
+w.jalan();
+assert.equal(w.mail.length, 130, "sisanya besok");
+
+w = dunia(["a"]);
+w.terkunci = true;
+w.jalan();
+assert.equal(w.mail.length, 0, "tidak jalan ganda");
+w.terkunci = false;
+delete w.props.EMAIL_LOG_ID;
+assert.throws(w.jalan, /EMAIL_LOG_ID/);
+assert.equal(w.mail.length, 0, "tanpa catatan tidak mengirim");
+
+w = dunia(["a"]);
+w.uji();
+assert.equal(w.mail.length, 1);
+assert.equal(w.mail[0].subject, "CSSSINYAL UJI | [UJI] Contoh");
+assert.equal(w.rows.length, 1, "uji tidak dicatat");
+
+console.log("uji email eskalasi lulus");

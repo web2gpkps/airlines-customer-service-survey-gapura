@@ -1,0 +1,173 @@
+/**
+ * Email eskalasi: memilih jawaban yang layak diemail dan menyusun judul + HTML final (templat disetujui pemilik).
+ * Murni, tidak mengirim apa pun. Pengiriman dan catatan terkirim ada di integrations/apps-script-email-eskalasi.gs.
+ */
+import type { ServerDashboardData } from "../sheets";
+import { formatIndex } from "../scoring";
+import { stationCode } from "../target-shared";
+import { analyzeText, keluhanDiBest, layakEmail } from "./baca-teks";
+
+/** Butir bernilai sampai angka ini masuk tabel "Rating Rendah". */
+const NILAI_RENDAH_MAKS = 3;
+const TAUTAN_CABANG = "https://css-airline-station-access-gapura-oneclick.pages.dev";
+
+/**
+ * Tanggal aktivasi: "YYYY-MM-DD" (mulai 00.00 WIB) atau ISO dengan zona, mis. "2027-01-02T08:00:00+07:00".
+ * Kosong atau tidak jelas = null, artinya tidak ada yang dikirim.
+ */
+export function bacaAktifSejak(raw: string | undefined): number | null {
+  const t = (raw ?? "").trim();
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(t) ? `${t}T00:00:00+07:00` : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/.test(t) ? t : "";
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** Kolom "Submitted at" dari Tally memakai UTC. */
+export function waktuMasuk(submittedAt: string): number {
+  const m = submittedAt.trim().match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(:\d{2})?)$/);
+  return m ? Date.parse(`${m[1]}T${m[2]}Z`) : NaN;
+}
+
+export interface JawabanEmail {
+  station: string;
+  nama: string;
+  hp: string;
+  email: string;
+  airline: string;
+  flight: string;
+  route: string;
+  csi: number | null;
+  /** Teks yang ditampilkan di kolom feedback. */
+  komentar: string[];
+  rendah: { area: string; pertanyaan: string; nilai: number }[];
+}
+
+const rata = (skor: (number | null)[]): number | null => {
+  const v = skor.filter((s): s is number => s !== null);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+};
+
+/** ID jawaban yang layak diemail dan masuk SETELAH aktivasi, yang paling lama dulu. */
+export function daftarEmail(data: ServerDashboardData, aktifSejak: number | null): string[] {
+  if (aktifSejak === null) return [];
+  const ids = data.segments.airline.responses
+    .map((r) => ({ r, masuk: waktuMasuk(r.submittedAt) }))
+    // ID pengganti "airline-<baris>" bisa bergeser bila baris sheet dihapus, jadi tidak pernah dikirim.
+    .filter(({ r, masuk }) => masuk > aktifSejak && !/^airline-\d+$/.test(r.id))
+    .filter(({ r }) => layakEmail({ ...r.comments, csi: rata(r.scores) }).layak)
+    .sort((a, b) => a.masuk - b.masuk || a.r.rowIndex - b.r.rowIndex)
+    .map(({ r }) => r.id);
+  return [...new Set(ids)];
+}
+
+const sel = (row: string[], i: number) => (i >= 0 ? (row[i] ?? "").trim() : "");
+const rapikan = (s: string) => s.replace(/&amp;/gi, "&");
+
+export function jawabanEmail(data: ServerDashboardData, id: string): JawabanEmail | null {
+  const seg = data.segments.airline;
+  const r = seg.responses.find((x) => x.id === id);
+  if (!r) return null;
+  const row = seg.rows[r.rowIndex] ?? [];
+  const kolom = (re: RegExp) => sel(row, seg.headers.findIndex((h) => re.test(h)));
+  const butir = seg.sections.flatMap((s) => s.statements.map((st) => ({ area: s.title, pertanyaan: rapikan(st.text) })));
+  const { improve, suggestion, best } = r.comments;
+  const komentar = [improve, suggestion].filter((t) => analyzeText(t).kind !== "kosong");
+  if (keluhanDiBest(best)) komentar.push(best);
+  return {
+    station: stationCode(r.airport),
+    nama: kolom(/^\s*(\d+\.\s*)?nama penumpang/i),
+    hp: kolom(/nomor hp|no\.?\s?hp/i),
+    email: kolom(/^\s*(\d+\.\s*)?(alamat\s+)?e-?mail\b/i),
+    airline: r.airline,
+    flight: r.flight,
+    route: r.route,
+    csi: rata(r.scores),
+    komentar: [...new Set(komentar.map((t) => t.trim()).filter(Boolean))],
+    rendah: r.scores.flatMap((s, k) => (s !== null && s <= NILAI_RENDAH_MAKS && butir[k] ? [{ ...butir[k], nilai: s }] : [])),
+  };
+}
+
+const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const NAMA_BULAN: Record<string, number> = { jan: 1, feb: 2, peb: 2, mar: 3, apr: 4, may: 5, mei: 5, jun: 6, jul: 7, aug: 8, agu: 8, agt: 8, sep: 9, oct: 10, okt: 10, nov: 11, nop: 11, dec: 12, des: 12 };
+
+function tanggalDi(teks: string): { tulis: string; potongan: string } | null {
+  const huruf = teks.match(/(\d{1,2})[\s-]*([A-Za-z]{3,})\.?[\s-]*(\d{4})/);
+  const angka = teks.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
+  const m = huruf ?? angka;
+  if (!m) return null;
+  const d = Number(m[1]);
+  const b = huruf ? NAMA_BULAN[m[2].slice(0, 3).toLowerCase()] : Number(m[2]);
+  if (!b || b > 12 || d < 1 || d > 31) return null;
+  return { tulis: `${String(d).padStart(2, "0")}-${BULAN[b - 1]}-${m[3]}`, potongan: m[0] };
+}
+
+/** "XX-000, DD-Mmm-YYYY" bila terbaca; bila tidak, teks asli penumpang (tanggal tidak pernah dikarang). */
+export function rapikanPenerbangan(raw: string): string {
+  const asli = raw.replace(/\s+/g, " ").trim();
+  const tgl = tanggalDi(asli);
+  const sisa = tgl ? asli.replace(tgl.potongan, " ") : asli;
+  const kode = sisa.toUpperCase().match(/(?<![A-Z0-9])([A-Z]{2}|\d[A-Z]|[A-Z]\d)[\s-]?(\d{2,4})(?!\d)/);
+  if (!kode) return asli || "-";
+  return [`${kode[1]}-${kode[2]}`, tgl?.tulis].filter(Boolean).join(", ");
+}
+
+export function rapikanRute(raw: string): string {
+  const t = raw.trim().toUpperCase();
+  return /^[A-Z]{3}([\s_/–-]+[A-Z]{3})+$/.test(t) ? t.split(/[\s_/–-]+/).join("-") : raw.trim() || "-";
+}
+
+/** Semua data penumpang lewat sini sebelum masuk HTML. */
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+const sel_ = (tag: "th" | "td", isi: string, gaya = "") =>
+  `<${tag} style="border:1px solid #c5d3cc;padding:8px;text-align:left;vertical-align:top;${gaya}">${isi}</${tag}>`;
+
+const tabel = (judul: string[], baris: string[][], latar: string, teks: string) =>
+  `<table style="border-collapse:collapse;width:100%;font-size:14px">` +
+  `<tr>${judul.map((j) => sel_("th", j, `background:${latar};color:${teks};`)).join("")}</tr>` +
+  baris.map((b) => `<tr>${b.map((c) => sel_("td", c)).join("")}</tr>`).join("") +
+  `</table>`;
+
+const p = (isi: string, gaya = "") => `<p style="margin:0 0 14px;${gaya}">${isi}</p>`;
+
+export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
+  // Judul masuk subjek email sinyal: "|" adalah pemisah, jadi tidak boleh ada di dalamnya.
+  const station = j.station.replace(/[|\r\n]+/g, " ").trim() || "-";
+  const kontak = [j.hp, j.email].filter(Boolean).map(esc).join("<br>") || "-";
+  const komentar = j.komentar.map((t) => esc(t).replace(/\r?\n/g, "<br>")).join("<br><br>") || "Tidak ada komentar tertulis";
+  const html =
+    `<div style="font-family:'Segoe UI',Arial,sans-serif;font-size:14px;color:#1f2a26;line-height:1.5">` +
+    p("Yth. Bapak/Ibu<br>Manajemen Kantor Pusat dan Kantor Cabang<br>PT Gapura Angkasa<br>di Tempat") +
+    p("Berikut kami informasikan bahwa telah diterimanya keluhan/kritik/saran/rating rendah dari responden <b>Customer Satisfaction Survey (CSS) - Airline B2C</b>:") +
+    tabel(
+      ["Station", "Nama Customer", "Kontak", "Feedback Kritik/Saran/Keluhan/Rekomendasi", "CSI"],
+      [[esc(station), esc(j.nama || "-"), kontak, komentar, `<b>${j.csi === null ? "-" : formatIndex(j.csi)}</b>`]],
+      "#0f3d2e",
+      "#ffffff",
+    ) +
+    p(`Maskapai: ${esc(j.airline || "-")} | Penerbangan: ${esc(rapikanPenerbangan(j.flight))} | Rute: ${esc(rapikanRute(j.route))}`, "margin-top:6px;font-size:13px;color:#4a5a53;") +
+    p("<b>Rating Rendah</b>", "color:#0f3d2e;margin-bottom:4px;") +
+    (j.rendah.length
+      ? p("Responden/penumpang memberikan rating rendah pada pelayanan:", "margin-bottom:8px;") +
+        tabel(["Area Layanan", "Pertanyaan Survei", "Nilai"], j.rendah.map((r) => [esc(r.area), esc(r.pertanyaan), `${r.nilai} / 5`]), "#e6efea", "#0f3d2e")
+      : p("Tidak ada pertanyaan bernilai rendah")) +
+    p("Mohon dapat ditindaklanjuti. Terima kasih.", "margin-top:14px;") +
+    p(`<b style="color:#0f3d2e">Akses Dashboard CSS Airline - Akses Cabang</b><br><a href="${TAUTAN_CABANG}" style="color:#0f6b4a">${TAUTAN_CABANG}</a>`) +
+    p("Hormat kami,<br>Customer Service PT Gapura Angkasa") +
+    `</div>`;
+  return { judul: `[CSS Airline] ${station} - Eskalasi Feedback Penumpang`, html };
+}
+
+/** Data karangan untuk mode uji; tidak berasal dari penumpang mana pun. */
+export const CONTOH: JawabanEmail = {
+  station: "CGK",
+  nama: "Penumpang Contoh",
+  hp: "0800-0000-0000",
+  email: "contoh@example.com",
+  airline: "Maskapai Contoh",
+  flight: "XX 000 01 Januari 2027",
+  route: "CGK - DPS",
+  csi: 2.75,
+  komentar: ["Ini data contoh untuk uji kirim, bukan keluhan sungguhan."],
+  rendah: [{ area: "Area Contoh", pertanyaan: "Pertanyaan contoh", nilai: 2 }],
+};
