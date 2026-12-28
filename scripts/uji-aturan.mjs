@@ -1,4 +1,5 @@
-// Tes aturan tindak lanjut. Tanpa jaringan: node --experimental-strip-types scripts/uji-aturan.mjs
+// Tes aturan tindak lanjut. Tanpa jaringan:
+// node --experimental-strip-types --no-warnings --import ./scripts/ts-resolve.mjs scripts/uji-aturan.mjs
 import { analyzeText, keluhanDiBest, layakEmail, tentukanKategori } from "../src/lib/followup/baca-teks.ts";
 import { sectionFromText } from "../src/lib/followup/sections.ts";
 
@@ -194,6 +195,17 @@ for (const t of ["Tidak ada smeoga tidak sering delay", "semoga tidak sering del
   cek(`masukan ${JSON.stringify(t)}`, analyzeText(t).kind, "masukan");
   cek(`diemail ${JSON.stringify(t)}`, email({ improve: t }), true);
 }
+// Putaran 6: pujian tidak menghapus "tingkatkan <hal nyata>".
+for (const t of ["Pelayanan baik, tingkatkan kebersihan toilet", "Sudah bagus, tingkatkan kecepatan bagasi",
+  "Petugas baik. Tingkatkan jumlah counter", "sudah bagus tapi tingkatkan kebersihan toilet", "Sudah bagus, kebersihan toilet ditingkatkan", "Tingkatkan dan pertahankan pelayanan dan keramahan"]) {
+  cek(`saran ${JSON.stringify(t)}`, kat({ improve: t }), S);
+  cek(`diemail ${JSON.stringify(t)}`, email({ improve: t, csi: 5 }), true);
+}
+for (const t of ["mohon d pertahankan", "Selalu jaya gapura pku", "garuda smakin jaya", "smga smkin jaya pelita", "antrian ga panjang", "Pelayanan bagis"]) {
+  cek(`bukan masukan ${JSON.stringify(t)}`, analyzeText(t).kind === "masukan" || analyzeText(t).complaint, false);
+  cek(`tidak diemail ${JSON.stringify(t)}`, email({ improve: t, csi: 1 }), false);
+}
+cek("semoga antrian tidak panjang = masukan", analyzeText("semoga antrian tidak panjang").kind, "masukan");
 cek("Tingkatkan = Saran", kat({ improve: "Tingkatkan" }), S);
 cek("email: Good job CSI 1", email({ improve: "Good job", csi: 1 }), false);
 cek("email: pujian di best saja, CSI 1", email({ best: "Keramahan petugas", csi: 1 }), false);

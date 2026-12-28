@@ -61,14 +61,15 @@ const ALIAS: Record<string, string> = {
   lbh: "lebih", tmbh: "tambah", tmbah: "tambah", tida: "tidak", engk: "tidak", tidakada: "tidak ada",
   perly: "perlu", diingin: "dingin", memuasakan: "memuaskan", masukkan: "masukan", dperbaiki: "diperbaiki", utk: "untuk", smntra: "sementara", smentara: "sementara", semantra: "sementara",
   sementra: "sementara", ngak: "tidak", saranya: "saran", smga: "semoga", smoga: "semoga", smg: "semoga", semga: "semoga",
-  semiga: "semoga", semog: "semoga", smeoga: "semoga", tidal: "tidak", mbk: "mbak", mbknya: "mbaknya", cakep: "cantik", cakepp: "cantik", sekses: "sukses",
+  semiga: "semoga", smakin: "semakin", smkin: "semakin", semkin: "semakin", bagis: "bagus", semog: "semoga", smeoga: "semoga", tidal: "tidak", mbk: "mbak", mbknya: "mbaknya", cakep: "cantik", cakepp: "cantik", sekses: "sukses",
   sujses: "sukses", manatap: "mantap", konsiten: "konsisten", baij: "baik", semangt: "semangat", bgus: "bagus", memuskan: "memuaskan", memuaskn: "memuaskan", perfecto: "perfect",
 };
 
 /** Tulisan ulang singkat: "cantik2" → "cantik", "di selesaikan" → "diselesaikan", "tidak ad" → "tidak ada". */
 /** Salah ketik yang bentuknya banyak: "perthankan", "tingkatakan", "trimakasih". */
 const EJAAN: [RegExp, string][] = [
-  [/\bdi ?pertahanan\b/g, "dipertahankan"],
+  [/\bdi ?pertahanan\b/g, "dipertahankan"],
+  [/\bd (?=pertahankan)/g, "di "],
   [/\b(di ?|mem ?)?(pertahan\w*|perthan\w*|perthakn|petrhankan|pertahkan|petahankan|mempetahankan)( kan\b)?/g, "pertahankan"],
   [/\b(di ?)?(tingkat kan|tingkatakan|tinggakatkan|tinggkatkan|tingkatka|dintingkatkan)\b/g, "tingkatkan"],
   [/\b(trimakasih|terimakasi|trimaksih|terimaksih|trima kasih)\b/g, "terimakasih"],
@@ -216,9 +217,12 @@ const UNGKAPAN_BAIK: [RegExp, string][] = [
   [/^be (a )?better( again)?$/g, " bagus "],
   [/\bsemoga( \w+){0,12} (begitu seterusnya|berperilaku s(e)?perti itu)\b/g, " bagus "],
   [/\bberharap semoga( \w+){0,6} tulus\b/g, " bagus "],
-  [/\b(improve|tingkatkan) dan pertahankan\b/g, " bagus "],
+  [/\b(improve|tingkatkan) dan pertahankan\b(?!( \w+){0,2} (kebersihan|kecepatan|keramahan|ketepatan|kenyamanan|jumlah|fasilitas))/g, " bagus "],
   [/^tidak cukup pertahankan\b/g, " bagus "],
   [/\btidak (pakai|pake) lama\b/g, " bagus "],
+  // Doa supaya maju dan antrean yang disebut tidak panjang adalah pujian.
+  [/\b(selalu|tetap|terus|makin|semakin) (ber)?jaya\w*\b/g, " bagus "],
+  [/(?<!\b(semoga|agar|supaya|biar)( \w+){0,3} )\b((antri\w*|antrean)( yang| nya)? tidak( terlalu| begitu)? (panjang|lama)|tidak( ada)? (antri\w*|antrean)( yang)? (panjang|lama))\b/g, " bagus "],
   // "Tidak ada saran", "saran saya tidak ada", "no comment" di tengah kalimat.
   [/\b(tidak|belum) (ada|perlu)( lagi)? (saran|masukan|kritik\w*|komentar)( (dan )?(saran|masukan|kritik\w*|komentar))*( tambahan)?\b(?!.*\b(selain|kecuali|hanya)\b)/g, " bagus "],
   [/\b(saran|masukan|kritik\w*|komentar)( dari)?( saya)? (tidak ada|belum ada|nihil)\b/g, " bagus "],
@@ -285,6 +289,16 @@ const UNGKAPAN_SARAN = /\b((?<!\bsemoga( \w+){0,3} )(bisa|akan) lebih|(bisa|akan
 /** Harapan yang menyebut hal nyata: tetap masukan walau katanya kata harapan. */
 const HARAPAN_NYATA = /\bsemoga( \w+){0,8} (tepat waktu|on ?time)\b|\bsemoga( \w+){0,3} tidak( \w+){0,3} (delay|keterlambatan|terlambat|salah|hilang|rusak)\b/;
 
+/** Hal nyata yang bisa ditingkatkan. "Pelayanan", "kualitas", "lagi" belum menyebut apa-apa. */
+const HAL_NYATA = /\b(kebersihan|kecepatan|keramahan|kenyamanan|ketepatan|kejelasan|kesigapan|keamanan|kerapian|ketertiban|disiplin|jumlah|fasilitas|toilet|counter|konter|loket|timbangan|bagasi|baggage|gate|boarding|antri\w*|antrean|check ?in|checkin|cek ?in|ruang|kursi|ac|wifi|makanan|minuman|informasi|info|komunikasi|pengumuman|jadwal|harga|tiket|lounge|parkir|petugas|staf|staff|respon\w*|koordinasi|signage|mushol+a|troli|charger|hospitality)\b/;
+
+/** "Pelayanan baik, tingkatkan kebersihan toilet": pujian tidak menghapus permintaan yang menyebut halnya. */
+function tingkatkanHal(tokens: string[], i: number): boolean {
+  const memuji = /\b(bagus|baik|memuaskan|puas|mantap|excellent|good)\b/.test(tokens.join(" "));
+  // Di klausa yang juga memuji, halnya harus disebut sesudah "tingkatkan".
+  return HAL_NYATA.test((memuji ? tokens.slice(i + 1) : tokens).join(" "));
+}
+
 /* ---------- topik ---------- */
 
 const TOPIK: RegExp[] = [
@@ -393,7 +407,7 @@ function readClause(tokens: string[], allowTingkat: boolean): { complaint: boole
       } else if (!/^ke\w+an(nya)?$/.test(t)) praise = true;
     } else if (inSet(PUJIAN, t)) praise = true;
 
-    if (inSet(SARAN, t) && !before(tokens, i, PENYANGKAL, SELA_SARAN) && (allowTingkat || !inSet(SARAN_TINGKAT, t))) suggestion = true;
+    if (inSet(SARAN, t) && !before(tokens, i, PENYANGKAL, SELA_SARAN) && (allowTingkat || !inSet(SARAN_TINGKAT, t) || tingkatkanHal(tokens, i))) suggestion = true;
   });
 
   return { complaint, suggestion, praise };
