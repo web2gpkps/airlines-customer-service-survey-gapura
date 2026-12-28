@@ -31,9 +31,9 @@ assert.deepEqual(m.daftarEmail(d, null), []);
 
 /* ---------- templat ---------- */
 const surat = m.susunEmail(m.jawabanEmail(d, "baru1"));
-assert.equal(surat.judul, "[CSS Airline] CGK — 1.50");
-assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: 3.75 }).judul, "[CSS Airline] DJB — 3.75");
-assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: null }).judul, "[CSS Airline] DJB");
+assert.equal(surat.judul, "[CSS Airline B2C] CGK — 1.50");
+assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: 3.75 }).judul, "[CSS Airline B2C] DJB — 3.75");
+assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: null }).judul, "[CSS Airline B2C] DJB");
 for (const t of ["Tidak ada komentar tertulis", "<b>1,50</b>", ">1,50</td>", "Check-in", "Penerbangan: QG-123, 02-Jan-2027 | Rute: CGK-DPS"]) assert.ok(surat.html.includes(t), t);
 assert.ok(!surat.html.includes("<script>"), "data penumpang di-escape");
 // Rating Rendah: satu baris per area, rata-rata semua jawaban di area itu, tanpa teks pertanyaan.
@@ -62,7 +62,7 @@ assert.equal(m.rapikanPenerbangan("ga402/12/01/2027"), "GA-402, 12-Jan-2027");
 assert.equal(m.rapikanPenerbangan("besok pagi"), "besok pagi");
 assert.equal(m.rapikanRute("cgk dps"), "CGK-DPS");
 for (const t of ["2026-12-28 GA402", "GA402 28/12/26", "JT 34 & JT 35", "GA402 delay 3 jam"]) assert.equal(m.rapikanPenerbangan(t), t, "teks asli: " + t);
-for (const [airport, judul] of [["Bandara Tanpa Kode", "[CSS Airline] Bandara Tanpa Kode — 1.00"], ["", "[CSS Airline] 1.00"], ["-", "[CSS Airline] 1.00"], ["–", "[CSS Airline] 1.00"], [" — ", "[CSS Airline] 1.00"]]) {
+for (const [airport, judul] of [["Bandara Tanpa Kode", "[CSS Airline B2C] Bandara Tanpa Kode — 1.00"], ["", "[CSS Airline B2C] 1.00"], ["-", "[CSS Airline B2C] 1.00"], ["–", "[CSS Airline B2C] 1.00"], [" — ", "[CSS Airline B2C] 1.00"]]) {
   const satu = data([{ ...jwb("x", "2027-01-02 02:00:00", { scores: [1] }), airport }]);
   assert.equal(m.susunEmail(m.jawabanEmail(satu, "x")).judul, judul);
 }
