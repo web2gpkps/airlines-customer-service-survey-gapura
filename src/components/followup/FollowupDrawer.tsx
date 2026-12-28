@@ -521,13 +521,10 @@ export function FollowupDrawer({
             {r && (
               <div className="mt-3 space-y-4">
                 <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-                  {!isCabang && (
                   <div>
                     <dt className="text-xs text-muted">Nama</dt>
                     <dd className="font-semibold text-ink">{r.name || "-"}</dd>
                   </div>
-                  )}
-                  {!isCabang && (
                   <div>
                     <dt className="text-xs text-muted">No. HP</dt>
                     <dd className="font-semibold text-ink">
@@ -541,7 +538,18 @@ export function FollowupDrawer({
                       )}
                     </dd>
                   </div>
-                  )}
+                  <div>
+                    <dt className="text-xs text-muted">Email</dt>
+                    <dd className="font-semibold text-ink">
+                      {r.email ? (
+                        <a href={`mailto:${encodeURIComponent(r.email)}`} className="break-all text-brand hover:underline">
+                          {r.email}
+                        </a>
+                      ) : (
+                        "-"
+                      )}
+                    </dd>
+                  </div>
                   <div>
                     <dt className="text-xs text-muted">Masuk pada</dt>
                     <dd className="text-ink">{r.submittedAt || "-"}</dd>

@@ -118,7 +118,7 @@ export function PackagesPanel({
       <div className="card p-5 sm:p-6">
         <h2 className="text-base font-extrabold tracking-tight text-ink">Buat paket laporan untuk cabang</h2>
         <p className="mt-1 max-w-3xl text-sm text-muted">
-          Satu paket berisi semua case yang belum selesai untuk satu cabang, satu kategori, dan satu periode survei. Tiap paket menghasilkan satu PDF dan satu Excel yang dikirim ke cabang.
+          Satu paket berisi semua case yang belum selesai untuk satu cabang dan satu periode survei. Semua kategori menghasilkan satu paket per cabang; bila kategori tertentu dipilih, satu paket per kategori. Tiap paket menghasilkan satu PDF dan satu Excel yang dikirim ke cabang.
         </p>
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <MultiSelect label="Cabang" values={selStations} onChange={setSelStations} allLabel="Pilih cabang" options={stations.map((s) => ({ value: s, label: s }))} className="flex-1 basis-40 sm:max-w-52" />
@@ -149,7 +149,7 @@ export function PackagesPanel({
         </p>
         <p className="mt-3 text-sm text-ink-2" aria-live="polite">
           {selStations.length === 0 ? (
-            <span className="text-muted">Pilih cabang untuk melihat paket yang akan dibuat. Kategori dan klasifikasi kosong berarti semua.</span>
+            <span className="text-muted">Pilih cabang untuk melihat paket yang akan dibuat. Kategori dan klasifikasi kosong berarti semua, dalam satu paket per cabang.</span>
           ) : groups.length === 0 ? (
             <span className="text-muted">Tidak ada case yang belum selesai pada pilihan ini.</span>
           ) : (

@@ -30,6 +30,7 @@ export interface ResponseDetail {
   submittedAt: string;
   name: string;
   phone: string;
+  email: string;
   best: string;
   improve: string;
   suggestion: string;
@@ -50,6 +51,8 @@ function columns(headers: string[]) {
   return {
     name: find(headers, /^\s*(\d+\.\s*)?nama penumpang/i),
     phone: find(headers, /nomor hp|no\.?\s?hp/i),
+    // Hanya judul yang diawali "Email": pernyataan kuesioner yang menyebut "email" tidak boleh terbaca sebagai kolom kontak.
+    email: find(headers, /^\s*(\d+\.\s*)?(alamat\s+)?e-?mail\b/i),
   };
 }
 
@@ -137,6 +140,7 @@ export function responseDetail(data: ServerDashboardData, responseId: string): R
     submittedAt: r.submittedAt,
     name: cell(row, cols.name),
     phone: cell(row, cols.phone),
+    email: cell(row, cols.email),
     best: r.comments.best,
     improve: r.comments.improve,
     suggestion: r.comments.suggestion,
@@ -152,4 +156,27 @@ export function responseDetail(data: ServerDashboardData, responseId: string): R
       s !== null && s <= LOW_ITEM_MAX && statements[k] ? [{ ...statements[k], score: s }] : [],
     ),
   };
+}
+
+export interface Contact {
+  name: string;
+  phone: string;
+  email: string;
+}
+
+/**
+ * Kontak penumpang per ID case, untuk ditindaklanjuti dan ikut di file unduhan. Data pribadi: hanya diberikan kepada
+ * pengguna yang sudah masuk menu Tindak Lanjut; tidak disimpan ke tracker.
+ */
+export function contactsOf(data: ServerDashboardData, items: { id: string; responseId: string }[]): Map<string, Contact> {
+  const seg = data.segments.airline;
+  const cols = columns(seg.headers);
+  const rowOf = new Map(seg.responses.map((r) => [r.id, r.rowIndex]));
+  return new Map(
+    items.map((i) => {
+      const at = rowOf.get(i.responseId);
+      const row = at === undefined ? [] : (seg.rows[at] ?? []);
+      return [i.id, { name: cell(row, cols.name), phone: cell(row, cols.phone), email: cell(row, cols.email) }];
+    }),
+  );
 }

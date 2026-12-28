@@ -1,7 +1,7 @@
 /**
  * Laporan dan tindak lanjut untuk SATU case (satu ID). PDF = laporan final (isi terakhir dari tracker),
- * Word = form yang bisa diisi/diedit. Dokumen per case memuat nama dan No. HP penumpang (atas permintaan pemilik,
- * supaya cabang dapat menghubungi); dokumen paket per cabang tetap tanpa data pribadi.
+ * Word = form yang bisa diisi/diedit. Dokumen per case memuat nama, No. HP, dan email penumpang (atas permintaan pemilik,
+ * supaya cabang dapat menghubungi).
  */
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
@@ -17,6 +17,7 @@ function details(i: FollowupItem, d: ResponseDetail | null): [string, string][] 
   return [
     ["Nama penumpang", d?.name || "-"],
     ["No. HP", d?.phone || "-"],
+    ["Email", d?.email || "-"],
     ["Tanggal survei", formatDate(i.date, true)],
     ["Cabang", i.station || "-"],
     ["Klasifikasi", i.klass || "-"],

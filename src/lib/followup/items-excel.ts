@@ -1,9 +1,10 @@
 /**
- * Export Excel daftar Tindak Lanjut (sesuai filter di layar). Hanya data tracker: nama dan No. HP penumpang
- * TIDAK ikut. Nilai teks ditulis sebagai teks (bukan rumus), jadi isi yang diawali "=" tidak dijalankan Excel.
+ * Export Excel daftar Tindak Lanjut (sesuai filter di layar). Data tracker ditambah kontak penumpang (nama, No. HP,
+ * email) dari data survei. Nilai teks ditulis sebagai teks (bukan rumus), jadi isi yang diawali "=" tidak dijalankan Excel.
  */
 import ExcelJS from "exceljs";
 import { formatDate } from "../format";
+import type { Contact } from "./candidates";
 import type { FollowupItem } from "./types";
 
 const FONT = "Arial";
@@ -27,7 +28,7 @@ const quoteOf = (i: FollowupItem) => i.quote.replace(/^\s*Pernyataan asli:\s*/i,
 interface Col {
   header: string;
   width: number;
-  value: (i: FollowupItem, today: string) => string | number | Date | null;
+  value: (i: FollowupItem, today: string, c?: Contact) => string | number | Date | null;
   date?: boolean;
 }
 
@@ -35,6 +36,9 @@ const COLUMNS: Col[] = [
   { header: "ID Case", width: 18, value: (i) => i.id },
   { header: "Tanggal Survei", width: 14, value: (i) => dateCell(i.date), date: true },
   { header: "Cabang", width: 9, value: (i) => i.station },
+  { header: "Nama Penumpang", width: 24, value: (_i, _t, c) => c?.name ?? "" },
+  { header: "No. HP", width: 18, value: (_i, _t, c) => c?.phone ?? "" },
+  { header: "Email", width: 26, value: (_i, _t, c) => c?.email ?? "" },
   { header: "Prioritas", width: 10, value: (i) => i.priority },
   { header: "Klasifikasi", width: 20, value: (i) => i.klass },
   { header: "Kategori Isu", width: 28, value: (i) => i.category },
@@ -67,7 +71,7 @@ const COLUMNS: Col[] = [
   { header: "Link Evidence", width: 50, value: (i) => i.evidence },
 ];
 
-export async function buildItemsExcel(items: FollowupItem[]): Promise<Buffer> {
+export async function buildItemsExcel(items: FollowupItem[], contacts: Map<string, Contact> = new Map()): Promise<Buffer> {
   const today = todayJakarta();
   const wb = new ExcelJS.Workbook();
   wb.creator = "AIRLINE CSS SURVEY DASHBOARD";
@@ -100,7 +104,7 @@ export async function buildItemsExcel(items: FollowupItem[]): Promise<Buffer> {
     const row = ws.getRow(6 + n);
     COLUMNS.forEach((c, k) => {
       const cell = row.getCell(k + 1);
-      const v = c.value(it, today);
+      const v = c.value(it, today, contacts.get(it.id));
       cell.value = v === "" ? null : v;
       cell.font = { name: FONT, size: 10, color: { argb: INK }, bold: c.header === "ID Case" };
       cell.alignment = { vertical: "top", wrapText: true };

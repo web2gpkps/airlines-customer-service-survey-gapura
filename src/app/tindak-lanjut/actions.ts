@@ -151,9 +151,8 @@ export async function getItemDetail(responseId: string, id: string): Promise<Ite
     // Akses cabang: hanya case stasiun pilihannya; jawaban survei diambil dari case itu sendiri (bukan dari kiriman browser).
     if (isCabang && (!item || item.station !== (await getCabangStation()))) return null;
     const response = (isCabang ? item?.responseId : responseId) ? responseDetail(data, String((isCabang ? item?.responseId : responseId) ?? "").slice(0, 40)) : null;
-    // Akses cabang tidak pernah menerima identitas penumpang: nama dan No. HP dikosongkan di server, bukan hanya disembunyikan di layar.
-    const safe = response && isCabang ? { ...response, name: "", phone: "" } : response;
-    return { history: item?.history ?? "", response: safe };
+    // Akses cabang juga menerima kontak penumpang (keputusan pemilik 28 Des), hanya untuk case stasiun pilihannya.
+    return { history: item?.history ?? "", response };
   } catch (err) {
     console.error("Gagal memuat detail:", err);
     return null;
