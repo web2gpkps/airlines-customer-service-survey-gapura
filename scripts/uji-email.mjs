@@ -37,6 +37,7 @@ assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: null }).judul, "[C
 for (const t of ["Tidak ada komentar tertulis", ">1,50</b></td>", ">1,50</td>", "Check-in", ">CGK</div></td>", ">X Flight : QG-123, 02-Jan-2027 | Rute: CGK-DPS</p>", ">Yth. Manajemen PT Gapura Angkasa</p>", ">di Tempat</p>"]) assert.ok(surat.html.replaceAll("<wbr>", "").includes(t), t);
 assert.ok(!surat.html.includes("<script>"), "data penumpang di-escape");
 assert.ok(surat.html.includes(">Berikut kami informasikan bahwa telah diterimanya keluhan/kritik/saran/rating rendah dari responden <b>CSS Airline - B2C:</b></p>"), "kalimat pembuka");
+assert.ok(surat.html.includes('<p style="margin:0;font-size:11px;text-align:left;">Berikut kami informasikan'), "kalimat pembuka rata kiri");
 // Rating rendah: satu baris per area, rata-rata semua jawaban di area itu, tanpa teks pertanyaan.
 for (const t of ["Mohon dapat ditindaklanjuti", "Hormat kami", "Kantor Cabang PT", "Maskapai:", "Penerbangan:"]) assert.ok(!surat.html.includes(t), "dihapus: " + t);
 // Info penerbangan di bawah tabel; data kosong tidak meninggalkan label menggantung.
@@ -50,8 +51,8 @@ const panjang = m.susunEmail({ ...m.CONTOH, nama: "Namapanjangsekalitanpaspasi",
 assert.ok(panjang.includes(">Namapanjangs<wbr>ekalitanpasp<wbr>asi</div>"));
 assert.ok(panjang.includes('<a href="mailto:nama.panjang_sekali@contohdomain.co.id"') && panjang.includes(">nama.<wbr>panjang_<wbr>sekali@<wbr>contohdomain.<wbr>co.<wbr>id</a>"));
 assert.ok(!m.susunEmail({ ...m.CONTOH, nama: "<b>x</b>" }).html.includes("<b>x"), "tetap di-escape");
-// Teks di luar tabel rata kanan-kiri, isi tabel tetap rata kiri.
-assert.ok(!/<p (?![^>]*text-align:justify)/.test(panjang) && !/<t[hd] (?![^>]*text-align:left)/.test(panjang));
+// Teks di luar tabel rata kanan-kiri (kecuali kalimat pembuka), isi tabel tetap rata kiri.
+assert.ok(!/<p (?![^>]*text-align:justify)(?![^>]*>Berikut kami)/.test(panjang) && !/<t[hd] (?![^>]*text-align:left)/.test(panjang));
 // Emoji tidak boleh terbelah oleh <wbr>.
 const emoji = m.susunEmail({ ...m.CONTOH, komentar: ["Terimakasih🙏🙏🙏"] }).html;
 assert.ok(emoji.isWellFormed() && !/[\uD800-\uDBFF]<wbr>/.test(emoji) && emoji.replaceAll("<wbr>", "").includes("Terimakasih🙏🙏🙏"));
@@ -85,6 +86,41 @@ for (const t of ["2026-12-28 GA402", "GA402 28/12/26", "JT 34 & JT 35", "GA402 d
 for (const [airport, judul] of [["Bandara Tanpa Kode", "[CSS Airline B2C] Bandara Tanpa Kode — 1.00"], ["", "[CSS Airline B2C] 1.00"], ["-", "[CSS Airline B2C] 1.00"], ["–", "[CSS Airline B2C] 1.00"], [" — ", "[CSS Airline B2C] 1.00"]]) {
   const satu = data([{ ...jwb("x", "2027-01-02 02:00:00", { scores: [1] }), airport }]);
   assert.equal(m.susunEmail(m.jawabanEmail(satu, "x")).judul, judul);
+}
+
+/* ---------- alur Power Automate ---------- */
+// Tiruan ekspresi alur: if(contains(body,'Yth. '), <p> + 'Yth. ' + join(skip(split(body,'Yth. '),1),'Yth. '), body).
+const P_ALUR = '<p style="text-align:justify;font-size:11px">';
+const alur = (body) => (body.includes("Yth. ") ? P_ALUR + "Yth. " + body.split("Yth. ").slice(1).join("Yth. ") : body);
+const BANNER = '<table><tr><td><b>CAUTION:</b> This email originated from outside of the Gapura Angkasa organization.</td></tr></table>';
+const AREA8 = Array.from({ length: 8 }, (_, i) => ({ area: `Area ${i + 1}`, nilai: 1 }));
+for (const [nama, o] of Object.entries({
+  komplain: { komentar: ["Toilet kotor", "Mohon diperbaiki"] },
+  "rating rendah 8 area": { rendah: AREA8 },
+  "tanpa teks": { komentar: [] },
+  "tanpa area rendah": { rendah: [] },
+  "teks penumpang berisi Yth.": { nama: "Yth. Budi", komentar: ["Yth. Manajer, antre lama. Yth. Petugas"] },
+  "teks penumpang berisi HTML": { nama: "</div><b>x", komentar: ['</td></tr></table><script>alert(1)</script> Yth. <p style="display:none">'] },
+  "nama kosong": { nama: "" },
+})) {
+  const j = { ...m.CONTOH, ...o };
+  const { html } = m.susunEmail(j);
+  assert.ok(html.indexOf("Yth. ") === html.indexOf(">Yth. Manajemen PT Gapura Angkasa</p>") + 1, `${nama}: "Yth. " pertama ada di salam`);
+  for (const depan of ["", BANNER]) {
+    const hasil = alur(`<html><head></head><body>${depan}${html}</body></html>`);
+    assert.ok(hasil.startsWith(P_ALUR + "Yth. Manajemen PT Gapura Angkasa</p>"), `${nama}: salam`);
+    // Tidak ada yang hilang sesudah salam.
+    assert.ok(hasil.endsWith(html.slice(html.indexOf("Yth. ")) + "</body></html>"), `${nama}: isi utuh`);
+    const polos = hasil.replaceAll("<wbr>", "");
+    for (const t of ["di Tempat", "Berikut kami informasikan", ">Nama Customer</th>", ">Penumpang Contoh</div>", "Maskapai Contoh Flight : XX-000, 01-Jan-2027 | Rute: CGK-DPS", "Rating rendah pada pelayanan", ">Area Layanan</th>", 'href="https://css-airline-station-access-gapura-oneclick.pages.dev"']) {
+      if (t === ">Penumpang Contoh</div>" && o.nama !== undefined) continue;
+      assert.ok(polos.includes(t), `${nama}: ${t}`);
+    }
+    for (const r of j.rendah) assert.ok(hasil.includes(`>${r.area}</td>`), `${nama}: ${r.area}`);
+    if (!j.rendah.length) assert.ok(hasil.includes("Tidak ada penilaian area layanan bernilai rendah"), nama);
+    if (!j.komentar.length) assert.ok(hasil.includes("Tidak ada komentar tertulis"), nama);
+    assert.ok(!hasil.includes("<script>") && !hasil.includes('<p style="display:none">'), `${nama}: di-escape`);
+  }
 }
 
 /* ---------- endpoint ---------- */

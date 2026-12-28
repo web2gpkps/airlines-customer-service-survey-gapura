@@ -163,9 +163,9 @@ function infoPenerbangan(j: JawabanEmail): string {
 
 /**
  * Paragraf tanpa margin: jarak antar bagian diatur hanya oleh baris KOSONG, supaya sama di semua klien email.
- * Rata kanan-kiri; satu baris = satu paragraf, karena Outlook desktop merenggangkan baris yang diakhiri <br>.
+ * Rata kanan-kiri (kecuali diminta lain); satu baris = satu paragraf, karena Outlook desktop merenggangkan baris yang diakhiri <br>.
  */
-const p = (isi: string, gaya = "") => `<p style="margin:0;font-size:11px;text-align:justify;${gaya}">${isi}</p>`;
+const p = (isi: string, gaya = "", rata: "justify" | "left" = "justify") => `<p style="margin:0;font-size:11px;text-align:${rata};${gaya}">${isi}</p>`;
 const KOSONG = p("&nbsp;");
 
 export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
@@ -177,10 +177,12 @@ export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
   const komentar = j.komentar.map((t) => lipat(t).replace(/\r?\n/g, "<br>")).join("<br><br>") || "Tidak ada komentar tertulis";
   const html =
     `<div style="font-family:'Segoe UI',Arial,sans-serif;font-size:11px;color:#1f2a26;line-height:1.5">` +
+    // Awalan "Yth. " dipakai alur Power Automate: isi email diambil mulai "Yth. " PERTAMA. Jangan diganti, dan jangan
+    // taruh apa pun sebelum salam ini yang harus ikut terkirim.
     p("Yth. Manajemen PT Gapura Angkasa") +
     p("di Tempat") +
     KOSONG +
-    p("Berikut kami informasikan bahwa telah diterimanya keluhan/kritik/saran/rating rendah dari responden <b>CSS Airline - B2C:</b>") +
+    p("Berikut kami informasikan bahwa telah diterimanya keluhan/kritik/saran/rating rendah dari responden <b>CSS Airline - B2C:</b>", "", "left") + // rata kiri: justify merenggangkan kata di HP
     KOSONG +
     tabel(
       ["Station", "Nama Customer", "Kontak", "Feedback Kritik/<wbr>Saran/<wbr>Keluhan/<wbr>Rekomendasi", "CSI"],
