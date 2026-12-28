@@ -32,8 +32,16 @@ assert.deepEqual(m.daftarEmail(d, null), []);
 /* ---------- templat ---------- */
 const surat = m.susunEmail(m.jawabanEmail(d, "baru1"));
 assert.equal(surat.judul, "[CSS Airline] CGK - Eskalasi Feedback Penumpang");
-for (const t of ["Tidak ada komentar tertulis", "<b>1,50</b>", "1 / 5", "2 / 5", "Check-in", "Penerbangan: QG-123, 02-Jan-2027 | Rute: CGK-DPS"]) assert.ok(surat.html.includes(t), t);
+for (const t of ["Tidak ada komentar tertulis", "<b>1,50</b>", ">1,50</td>", "Check-in", "Penerbangan: QG-123, 02-Jan-2027 | Rute: CGK-DPS"]) assert.ok(surat.html.includes(t), t);
 assert.ok(!surat.html.includes("<script>"), "data penumpang di-escape");
+// Rating Rendah: satu baris per area, rata-rata semua jawaban di area itu, tanpa teks pertanyaan.
+for (const t of ["Antrean", "ramah", "Pertanyaan", " / 5"]) assert.ok(!surat.html.includes(t), "tanpa: " + t);
+const dua = data([jwb("y", "2027-01-02 02:00:00", { scores: [2, 5, 4, 5, null, null] })]);
+dua.segments.airline.sections = ["Area A", "Area B", "Area C"].map((title) => ({ title, statements: [{ text: "soal satu" }, { text: "soal dua" }] }));
+assert.deepEqual(m.jawabanEmail(dua, "y").rendah, [{ area: "Area A", nilai: 3.5 }], "hanya area yang punya nilai rendah");
+const isiDua = m.susunEmail(m.jawabanEmail(dua, "y")).html;
+assert.equal(isiDua.split(">Area A</td>").length, 2);
+assert.ok(isiDua.includes(">3,50</td>") && !isiDua.includes("Area B") && !isiDua.includes("soal"));
 assert.ok(!surat.html.includes("&amp;amp;"));
 assert.ok(m.susunEmail(m.jawabanEmail(d, "baru2")).html.includes("Tidak ada pertanyaan bernilai rendah"));
 assert.ok(!m.susunEmail({ ...m.CONTOH, station: "A|B" }).judul.includes("|"));

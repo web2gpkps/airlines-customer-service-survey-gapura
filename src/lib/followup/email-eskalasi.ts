@@ -7,7 +7,7 @@ import { formatIndex } from "../scoring";
 import { stationCode } from "../target-shared";
 import { analyzeText, keluhanDiBest, layakEmail } from "./baca-teks";
 
-/** Butir bernilai sampai angka ini masuk tabel "Rating Rendah". */
+/** Area dengan butir bernilai sampai angka ini masuk tabel "Rating Rendah". */
 const NILAI_RENDAH_MAKS = 3;
 const TAUTAN_CABANG = "https://css-airline-station-access-gapura-oneclick.pages.dev";
 
@@ -39,7 +39,8 @@ export interface JawabanEmail {
   csi: number | null;
   /** Teks yang ditampilkan di kolom feedback. */
   komentar: string[];
-  rendah: { area: string; pertanyaan: string; nilai: number }[];
+  /** Satu baris per area; nilai = rata-rata jawaban responden di area itu. */
+  rendah: { area: string; nilai: number }[];
 }
 
 const rata = (skor: (number | null)[]): number | null => {
@@ -61,7 +62,6 @@ export function daftarEmail(data: ServerDashboardData, aktifSejak: number | null
 }
 
 const sel = (row: string[], i: number) => (i >= 0 ? (row[i] ?? "").trim() : "");
-const rapikan = (s: string) => s.replace(/&amp;/gi, "&");
 
 export function jawabanEmail(data: ServerDashboardData, id: string): JawabanEmail | null {
   const seg = data.segments.airline;
@@ -69,10 +69,15 @@ export function jawabanEmail(data: ServerDashboardData, id: string): JawabanEmai
   if (!r) return null;
   const row = seg.rows[r.rowIndex] ?? [];
   const kolom = (re: RegExp) => sel(row, seg.headers.findIndex((h) => re.test(h)));
-  const butir = seg.sections.flatMap((s) => s.statements.map((st) => ({ area: s.title, pertanyaan: rapikan(st.text) })));
   const { improve, suggestion, best } = r.comments;
   const komentar = [improve, suggestion].filter((t) => analyzeText(t).kind !== "kosong");
   if (keluhanDiBest(best)) komentar.push(best);
+  // Skor berurutan menurut bagian lalu butirnya.
+  let awal = 0;
+  const rendah = seg.sections.flatMap((s) => {
+    const skor = r.scores.slice(awal, (awal += s.statements.length));
+    return skor.some((v) => v !== null && v <= NILAI_RENDAH_MAKS) ? [{ area: s.title, nilai: rata(skor)! }] : [];
+  });
   return {
     // Bandara tanpa kode: pakai namanya.
     station: stationCode(r.airport) || r.airport.trim(),
@@ -84,7 +89,7 @@ export function jawabanEmail(data: ServerDashboardData, id: string): JawabanEmai
     route: r.route,
     csi: rata(r.scores),
     komentar: [...new Set(komentar.map((t) => t.trim()).filter(Boolean))],
-    rendah: r.scores.flatMap((s, k) => (s !== null && s <= NILAI_RENDAH_MAKS && butir[k] ? [{ ...butir[k], nilai: s }] : [])),
+    rendah,
   };
 }
 
@@ -157,7 +162,7 @@ export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
     p("<b>Rating Rendah</b>", "color:#0f3d2e;") +
     (j.rendah.length
       ? p("Responden/penumpang memberikan rating rendah pada pelayanan:") +
-        tabel(["Area Layanan", "Pertanyaan Survei", "Nilai"], j.rendah.map((r) => [esc(r.area), esc(r.pertanyaan), `${r.nilai} / 5`]), "#e6efea", "#0f3d2e")
+        tabel(["Area Layanan", "Nilai"], j.rendah.map((r) => [esc(r.area), formatIndex(r.nilai)]), "#e6efea", "#0f3d2e")
       : p("Tidak ada pertanyaan bernilai rendah")) +
     KOSONG +
     p("Mohon dapat ditindaklanjuti. Terima kasih.") +
@@ -181,5 +186,5 @@ export const CONTOH: JawabanEmail = {
   route: "CGK - DPS",
   csi: 2.75,
   komentar: ["Ini data contoh untuk uji kirim, bukan keluhan sungguhan."],
-  rendah: [{ area: "Area Contoh", pertanyaan: "Pertanyaan contoh", nilai: 2 }],
+  rendah: [{ area: "Area Contoh", nilai: 2 }],
 };
