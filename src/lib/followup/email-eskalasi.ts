@@ -127,52 +127,67 @@ export function rapikanRute(raw: string): string {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const sel_ = (tag: "th" | "td", isi: string, gaya = "", lebar = 1) =>
-  `<${tag}${lebar > 1 ? ` colspan="${lebar}"` : ""} style="border:1px solid #c5d3cc;padding:6px;text-align:left;vertical-align:top;font-size:14px;${gaya}">${isi}</${tag}>`;
+  `<${tag}${lebar > 1 ? ` colspan="${lebar}"` : ""} style="border:1px solid #c5d3cc;padding:6px;text-align:left;vertical-align:top;font-size:10px;${gaya}">${isi}</${tag}>`;
 
 /** `kosong` = isi satu baris selebar tabel bila tidak ada data. */
-const tabel = (judul: string[], baris: string[][], kosong = "") =>
-  `<table style="border-collapse:collapse;width:100%;font-size:14px">` +
-  `<tr>${judul.map((j) => sel_("th", j, "background:#0f3d2e;color:#ffffff;")).join("")}</tr>` +
+const tabel = (judul: string[], baris: string[][], kosong = "", lebar: string[] = []) =>
+  `<table style="border-collapse:collapse;width:100%;font-size:10px">` +
+  `<tr>${judul.map((j, i) => sel_("th", j, `background:#0f3d2e;color:#ffffff;${lebar[i] ? `width:${lebar[i]};` : ""}`)).join("")}</tr>` +
   baris.map((b) => `<tr>${b.map((c) => sel_("td", c)).join("")}</tr>`).join("") +
   (baris.length ? "" : `<tr>${sel_("td", kosong, "", judul.length)}</tr>`) +
   `</table>`;
 
-/** Email, tautan, dan teks panjang boleh patah di mana saja supaya tabel muat di layar HP. */
+/** Teks panjang boleh patah di mana saja supaya tabel muat di layar HP. */
 const patah = (html: string) => `<div style="overflow-wrap:anywhere;word-break:break-word">${html}</div>`;
+
+/**
+ * Cadangan bila klien email membuang style di atas: <wbr> sesudah tanda @ . _ - / dan tiap 12 huruf tanpa spasi.
+ * Sekaligus meng-escape; spasi dan baris baru dibiarkan.
+ */
+const lipat = (teks: string) =>
+  teks
+    .split(/(\s+)/)
+    .map((kata) => (kata.match(/[^\s@._/-]{1,12}[@._/-]*|[@._/-]+/g) ?? [kata]).map(esc).join("<wbr>"))
+    .join("");
 
 /** Isi kosong atau hanya tanda hubung dianggap tidak ada, supaya tidak ada label menggantung. */
 const isi = (s: string) => (/^[\s\p{Pd}−]*$/u.test(s) ? "" : s.trim());
 
-/** Isi sel Station: "DJB | Citilink Flight : QG-965 | Rute: DJB-CGK". */
-function selStation(station: string, j: JawabanEmail): string {
+/** Baris di bawah tabel: "Citilink Flight : QG-965 | Rute: DJB-CGK". */
+function infoPenerbangan(j: JawabanEmail): string {
   const flight = isi(j.flight) && rapikanPenerbangan(j.flight);
   const penerbangan = [isi(j.airline), flight && `Flight : ${flight}`].filter(Boolean).join(" ");
   const rute = isi(j.route) && `Rute: ${rapikanRute(j.route)}`;
-  return [station, penerbangan, rute].filter(Boolean).join(" | ") || "-";
+  return [penerbangan, rute].filter(Boolean).join(" | ");
 }
 
 /** Paragraf tanpa margin: jarak antar bagian diatur hanya oleh baris KOSONG, supaya sama di semua klien email. */
-const p = (isi: string, gaya = "") => `<p style="margin:0;${gaya}">${isi}</p>`;
+const p = (isi: string, gaya = "") => `<p style="margin:0;font-size:11px;${gaya}">${isi}</p>`;
 const KOSONG = p("&nbsp;");
 
 export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
   // Judul masuk subjek email sinyal: "|" adalah pemisah, jadi tidak boleh ada di dalamnya.
   const station = j.station.replace(/[|\r\n]+/g, " ").replace(/^[\s\p{Pd}−]+$/u, "").trim();
-  const kontak = [j.hp, j.email].filter(Boolean).map(esc).join("<br>") || "-";
-  const komentar = j.komentar.map((t) => esc(t).replace(/\r?\n/g, "<br>")).join("<br><br>") || "Tidak ada komentar tertulis";
+  const email = j.email && `<a href="mailto:${esc(j.email)}" style="color:#0f6b4a">${lipat(j.email)}</a>`;
+  const kontak = [j.hp && lipat(j.hp), email].filter(Boolean).join("<br>") || "-";
+  const info = infoPenerbangan(j);
+  const komentar = j.komentar.map((t) => lipat(t).replace(/\r?\n/g, "<br>")).join("<br><br>") || "Tidak ada komentar tertulis";
   const html =
-    `<div style="font-family:'Segoe UI',Arial,sans-serif;font-size:14px;color:#1f2a26;line-height:1.5">` +
+    `<div style="font-family:'Segoe UI',Arial,sans-serif;font-size:11px;color:#1f2a26;line-height:1.5">` +
     p("Yth. Manajemen PT Gapura Angkasa<br>di Tempat") +
-    KOSONG +
     KOSONG +
     p("Berikut kami informasikan bahwa telah diterimanya keluhan/kritik/saran/rating rendah dari responden <b>Customer Satisfaction Survey (CSS) - Airline B2C</b>:") +
     KOSONG +
     tabel(
       ["Station", "Nama Customer", "Kontak", "Feedback Kritik/<wbr>Saran/<wbr>Keluhan/<wbr>Rekomendasi", "CSI"],
-      [[patah(esc(selStation(station, j))), patah(esc(j.nama || "-")), patah(kontak), patah(komentar), `<b style="white-space:nowrap">${j.csi === null ? "-" : formatIndex(j.csi)}</b>`]],
+      [[patah(lipat(station || "-")), patah(lipat(j.nama || "-")), patah(kontak), patah(komentar), `<b style="white-space:nowrap">${j.csi === null ? "-" : formatIndex(j.csi)}</b>`]],
+      "",
+      ["13%", "19%", "28%", "31%", "9%"],
     ) +
+    (info ? p(lipat(info), "color:#4a5a53;") : "") +
     KOSONG +
     p("<b>Rating Rendah</b>", "color:#0f3d2e;") +
+    (j.rendah.length ? p("Responden/penumpang memberikan rating rendah pada pelayanan:") : "") +
     tabel(
       ["Area Layanan", "Nilai"],
       j.rendah.map((r) => [esc(r.area), formatIndex(r.nilai)]),
