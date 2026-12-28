@@ -182,10 +182,9 @@ export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
   const komentar = j.komentar.map((t) => lipat(t).replace(/\r?\n/g, "<br>")).join("<br><br>") || "Tidak ada komentar tertulis";
   const html =
     `<div style="font-family:'Segoe UI',Arial,sans-serif;font-size:11px;color:#1f2a26;line-height:1.5">` +
-    // Awalan "Yth. " dipakai alur Power Automate: isi email diambil mulai "Yth. " PERTAMA. Jangan diganti, dan jangan
-    // taruh apa pun sebelum salam ini yang harus ikut terkirim.
-    p("Yth. Manajemen PT Gapura Angkasa") +
-    p("di Tempat") +
+    // Alur Power Automate memotong isi email mulai "Yth." PERTAMA dan menulis ulang div + <p> pembuka (rata kiri).
+    // "Kepada Yth." harus utuh di <p> pertama, tanpa tag di tengahnya, dan tidak boleh ada apa pun sebelumnya.
+    p("Kepada Yth.<br>Manajemen PT Gapura Angkasa", "", "left") +
     KOSONG +
     p("Berikut kami informasikan bahwa telah diterimanya keluhan/kritik/saran/rating rendah dari responden <b>CSS Airline - B2C:</b>", "", "left") + // rata kiri: justify merenggangkan kata di HP
     KOSONG +
