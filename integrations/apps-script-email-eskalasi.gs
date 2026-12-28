@@ -14,8 +14,10 @@
  *  4. Di Vercel isi EMAIL_ESKALASI_AKTIF_SEJAK (mis. 2027-01-02T08:00:00+07:00), deploy, lalu jalankan pasangEmail().
  *
  * Jangan hapus spreadsheet catatan atau properti EMAIL_LOG_ID: itu satu-satunya bukti apa yang sudah terkirim.
- * Baris berstatus "mengirim" berarti skrip terputus di tengah pengiriman: tidak dikirim ulang otomatis. Cek di kotak
- * Terkirim; bila ternyata belum terkirim, hapus baris itu.
+ * Baris berstatus "mengirim" berarti pengiriman terputus atau gagal tanpa kepastian: tidak dikirim ulang otomatis.
+ * Pemilik skrip diberi tahu lewat email, lalu statusnya menjadi "perlu dicek". Cek di kotak Terkirim; bila ternyata
+ * belum terkirim, hapus baris itu supaya dikirim lagi. Bila memperbarui skrip ini dari versi lama, jalankan
+ * pasangEmail() sekali lagi dan setujui izin yang diminta.
  */
 
 var TUJUAN = 'customer.service@gapura.id';
@@ -59,6 +61,7 @@ function kirimEskalasi() {
     var log = SpreadsheetApp.openById(logId).getSheets()[0];
     var hariIni = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
     var baris = log.getLastRow() > 1 ? log.getRange(2, 1, log.getLastRow() - 1, 3).getDisplayValues() : [];
+    laporkanTertahan_(log, baris);
     var sudah = {};
     var jumlahHariIni = 0;
     baris.forEach(function (b) {
@@ -69,20 +72,30 @@ function kirimEskalasi() {
 
     var daftar = ambil_(k, {});
     if (!daftar || !daftar.ids) return;
+    var gagalAmbil = [];
     for (var i = 0; i < daftar.ids.length; i++) {
       var id = daftar.ids[i];
       if (sudah[id]) continue;
-      if (jumlahHariIni >= BATAS_HARIAN || Date.now() - mulai > BATAS_JALAN_MS || MailApp.getRemainingDailyQuota() < 1) return;
-      var surat = ambil_(k, { id: id });
+      if (jumlahHariIni >= BATAS_HARIAN || Date.now() - mulai > BATAS_JALAN_MS || MailApp.getRemainingDailyQuota() < 1) break;
+      var surat;
+      try {
+        surat = ambil_(k, { id: id });
+      } catch (e) {
+        gagalAmbil.push(id + ' (' + e.message + ')'); // satu jawaban bermasalah tidak menahan yang lain
+        continue;
+      }
       if (!surat) continue; // sudah tidak layak atau sudah dihapus
 
       var n = log.getLastRow() + 1;
+      // Sheet baru hanya 1.000 baris.
+      if (n > log.getMaxRows()) log.insertRowsAfter(log.getMaxRows(), 500);
       log.getRange(n, 1, 1, 4).setNumberFormat('@').setValues([[id, 'mengirim', hariIni, new Date().toISOString()]]);
       SpreadsheetApp.flush();
       try {
         kirim_(k, surat.judul, surat.html);
       } catch (e) {
-        log.deleteRow(n); // gagal terkirim: dicoba lagi putaran berikutnya, urutan tetap
+        // Hanya dihapus (dicoba lagi) bila pasti belum terkirim; selain itu tetap tertanda untuk dicek manusia.
+        if (pastiBelumTerkirim_(e)) log.deleteRow(n);
         throw e;
       }
       log.getRange(n, 2).setValue('terkirim');
@@ -90,9 +103,40 @@ function kirimEskalasi() {
       sudah[id] = true;
       jumlahHariIni++;
     }
+    // Dilempar di akhir supaya Google memberi tahu pemilik skrip.
+    if (gagalAmbil.length) throw new Error('Gagal mengambil ' + gagalAmbil.length + ' jawaban: ' + gagalAmbil.slice(0, 10).join(', '));
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Kuota habis: Google menolak sebelum mengirim. */
+function pastiBelumTerkirim_(e) {
+  return /too many times|quota|limit exceeded/i.test(String((e && e.message) || e));
+}
+
+/** Memberi tahu pemilik skrip soal baris "mengirim" yang tertinggal, sekali per baris. Hanya ID, tanpa data penumpang. */
+function laporkanTertahan_(log, baris) {
+  var tertahan = [];
+  baris.forEach(function (b, i) {
+    if (b[1] === 'mengirim') tertahan.push({ id: b[0], baris: i + 2 });
+  });
+  if (!tertahan.length) return;
+  try {
+    MailApp.sendEmail({
+      to: Session.getEffectiveUser().getEmail(),
+      subject: 'Perlu dicek: ' + tertahan.length + ' email eskalasi CSS Airline belum pasti terkirim',
+      body:
+        'ID jawaban:\n' + tertahan.map(function (t) { return '- ' + t.id + ' (baris ' + t.baris + ')'; }).join('\n') +
+        '\n\nCek kotak Terkirim. Bila belum terkirim, hapus barisnya di "Catatan Email Eskalasi CSS Airline" supaya dikirim lagi.',
+    });
+  } catch (e) {
+    console.error('Pemberitahuan gagal, dicoba lagi: ' + e.message);
+    return;
+  }
+  tertahan.forEach(function (t) {
+    log.getRange(t.baris, 2).setValue('perlu dicek');
+  });
 }
 
 function konfigurasi_() {

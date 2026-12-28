@@ -74,7 +74,8 @@ export function jawabanEmail(data: ServerDashboardData, id: string): JawabanEmai
   const komentar = [improve, suggestion].filter((t) => analyzeText(t).kind !== "kosong");
   if (keluhanDiBest(best)) komentar.push(best);
   return {
-    station: stationCode(r.airport),
+    // Bandara tanpa kode: pakai namanya.
+    station: stationCode(r.airport) || r.airport.trim(),
     nama: kolom(/^\s*(\d+\.\s*)?nama penumpang/i),
     hp: kolom(/nomor hp|no\.?\s?hp/i),
     email: kolom(/^\s*(\d+\.\s*)?(alamat\s+)?e-?mail\b/i),
@@ -105,9 +106,10 @@ function tanggalDi(teks: string): { tulis: string; potongan: string } | null {
 export function rapikanPenerbangan(raw: string): string {
   const asli = raw.replace(/\s+/g, " ").trim();
   const tgl = tanggalDi(asli);
-  const sisa = tgl ? asli.replace(tgl.potongan, " ") : asli;
-  const kode = sisa.toUpperCase().match(/(?<![A-Z0-9])([A-Z]{2}|\d[A-Z]|[A-Z]\d)[\s-]?(\d{2,4})(?!\d)/);
-  if (!kode) return asli || "-";
+  const sisa = (tgl ? asli.replace(tgl.potongan, " ") : asli).toUpperCase();
+  const kode = sisa.match(/(?<![A-Z0-9])([A-Z]{2}|\d[A-Z]|[A-Z]\d)[\s-]?(\d{2,4})(?!\d)/);
+  // Ada yang tidak terbaca (tanggal lain, penerbangan kedua, keterangan): tampilkan apa adanya.
+  if (!kode || !/^[\s,.;:/|()_–-]*$/.test(sisa.replace(kode[0], ""))) return asli || "-";
   return [`${kode[1]}-${kode[2]}`, tgl?.tulis].filter(Boolean).join(", ");
 }
 
@@ -134,7 +136,7 @@ const KOSONG = p("&nbsp;");
 
 export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
   // Judul masuk subjek email sinyal: "|" adalah pemisah, jadi tidak boleh ada di dalamnya.
-  const station = j.station.replace(/[|\r\n]+/g, " ").trim() || "-";
+  const station = j.station.replace(/[|\r\n]+/g, " ").replace(/^[\s-]+$/, "").trim();
   const kontak = [j.hp, j.email].filter(Boolean).map(esc).join("<br>") || "-";
   const komentar = j.komentar.map((t) => esc(t).replace(/\r?\n/g, "<br>")).join("<br><br>") || "Tidak ada komentar tertulis";
   const html =
@@ -146,7 +148,7 @@ export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
     KOSONG +
     tabel(
       ["Station", "Nama Customer", "Kontak", "Feedback Kritik/Saran/Keluhan/Rekomendasi", "CSI"],
-      [[esc(station), esc(j.nama || "-"), kontak, komentar, `<b>${j.csi === null ? "-" : formatIndex(j.csi)}</b>`]],
+      [[esc(station || "-"), esc(j.nama || "-"), kontak, komentar, `<b>${j.csi === null ? "-" : formatIndex(j.csi)}</b>`]],
       "#0f3d2e",
       "#ffffff",
     ) +
@@ -165,7 +167,7 @@ export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
     KOSONG +
     p("Hormat kami,<br>Customer Service PT Gapura Angkasa") +
     `</div>`;
-  return { judul: `[CSS Airline] ${station} - Eskalasi Feedback Penumpang`, html };
+  return { judul: `[CSS Airline] ${station ? `${station} - ` : ""}Eskalasi Feedback Penumpang`, html };
 }
 
 /** Data karangan untuk mode uji; tidak berasal dari penumpang mana pun. */
