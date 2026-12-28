@@ -49,6 +49,9 @@ const panjang = m.susunEmail({ ...m.CONTOH, nama: "Namapanjangsekalitanpaspasi",
 assert.ok(panjang.includes(">Namapanjangs<wbr>ekalitanpasp<wbr>asi</div>"));
 assert.ok(panjang.includes('<a href="mailto:nama.panjang_sekali@contohdomain.co.id"') && panjang.includes(">nama.<wbr>panjang_<wbr>sekali@<wbr>contohdomain.<wbr>co.<wbr>id</a>"));
 assert.ok(!m.susunEmail({ ...m.CONTOH, nama: "<b>x</b>" }).html.includes("<b>x"), "tetap di-escape");
+// Emoji tidak boleh terbelah oleh <wbr>.
+const emoji = m.susunEmail({ ...m.CONTOH, komentar: ["Terimakasih🙏🙏🙏"] }).html;
+assert.ok(emoji.isWellFormed() && !/[\uD800-\uDBFF]<wbr>/.test(emoji) && emoji.replaceAll("<wbr>", "").includes("Terimakasih🙏🙏🙏"));
 // Ukuran huruf: tabel 10px, teks di luar tabel 11px.
 assert.deepEqual([...new Set(panjang.match(/font-size:\d+px/g))].sort(), ["font-size:10px", "font-size:11px"]);
 assert.ok(!/<t[hd] (?![^>]*font-size:10px)/.test(panjang) && !/<p (?![^>]*font-size:11px)/.test(panjang));

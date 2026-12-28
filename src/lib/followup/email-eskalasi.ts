@@ -147,7 +147,7 @@ const patah = (html: string) => `<div style="overflow-wrap:anywhere;word-break:b
 const lipat = (teks: string) =>
   teks
     .split(/(\s+)/)
-    .map((kata) => (kata.match(/[^\s@._/-]{1,12}[@._/-]*|[@._/-]+/g) ?? [kata]).map(esc).join("<wbr>"))
+    .map((kata) => (kata.match(/[^\s@._/-]{1,12}[@._/-]*|[@._/-]+/gu) ?? [kata]).map(esc).join("<wbr>"))
     .join("");
 
 /** Isi kosong atau hanya tanda hubung dianggap tidak ada, supaya tidak ada label menggantung. */
@@ -182,7 +182,7 @@ export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
       ["Station", "Nama Customer", "Kontak", "Feedback Kritik/<wbr>Saran/<wbr>Keluhan/<wbr>Rekomendasi", "CSI"],
       [[patah(lipat(station || "-")), patah(lipat(j.nama || "-")), patah(kontak), patah(komentar), `<b style="white-space:nowrap">${j.csi === null ? "-" : formatIndex(j.csi)}</b>`]],
       "",
-      ["13%", "19%", "28%", "31%", "9%"],
+      ["13%", "21%", "27%", "30%", "9%"],
     ) +
     (info ? p(lipat(info), "color:#4a5a53;") : "") +
     KOSONG +
