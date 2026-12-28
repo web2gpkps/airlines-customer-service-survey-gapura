@@ -43,7 +43,7 @@ const surat = m.susunEmail(m.jawabanEmail(d, "baru1"));
 assert.equal(surat.judul, "[CSS Airline B2C] CGK — 1.50");
 assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: 3.75 }).judul, "[CSS Airline B2C] DJB — 3.75");
 assert.equal(m.susunEmail({ ...m.CONTOH, station: "DJB", csi: null }).judul, "[CSS Airline B2C] DJB");
-for (const t of ["Tidak ada komentar tertulis", ">1,50</b></td>", ">1,50</td>", "Check-in", ">CGK</div></td>", ">X Flight : QG-123, 02-Jan-2027 | Rute: CGK-DPS | <span style=\"white-space:nowrap\">02-Jan-2027</span></p>", '<p style="margin:0;font-size:11px;text-align:left;">Kepada Yth.<br>Manajemen PT Gapura Angkasa</p>']) assert.ok(surat.html.replaceAll("<wbr>", "").includes(t), t);
+for (const t of ["Tidak ada komentar tertulis", ">1,50</b></td>", ">1,50</td>", "Check-in", ">CGK</div></td>", ">X Flight : QG-123, <span style=\"white-space:nowrap\">02-Jan-2027</span> | Rute: CGK-DPS</p>", '<p style="margin:0;font-size:11px;text-align:left;">Kepada Yth.<br>Manajemen PT Gapura Angkasa</p>']) assert.ok(surat.html.replaceAll("<wbr>", "").includes(t), t);
 assert.ok(!surat.html.includes("<script>"), "data penumpang di-escape");
 assert.ok(surat.html.includes(">Berikut kami informasikan bahwa telah diterimanya keluhan/kritik/saran/rating rendah dari responden <b>CSS Airline - B2C:</b></p>"), "kalimat pembuka");
 assert.ok(surat.html.includes('<p style="margin:0;font-size:11px;text-align:left;">Berikut kami informasikan'), "kalimat pembuka rata kiri");
@@ -88,10 +88,14 @@ for (const id of ["baru1", "baru2"]) {
   assert.equal(rating.split("</p>").length, 2, "judul satu baris, lalu tabel");
   assert.ok(dashboard.includes('<a href="https://css-airline-station-access-gapura-oneclick.pages.dev"') && dashboard.endsWith(".pages.dev</a>&nbsp;</p>"), "tidak ada apa pun setelah tautan");
 }
-assert.equal(m.rapikanPenerbangan("ga402/12/01/2027"), "GA-402, 12-Jan-2027");
-assert.equal(m.rapikanPenerbangan("besok pagi"), "besok pagi");
 assert.equal(m.rapikanRute("cgk dps"), "CGK-DPS");
-for (const t of ["2026-12-28 GA402", "GA402 28/12/26", "JT 34 & JT 35", "GA402 delay 3 jam"]) assert.equal(m.rapikanPenerbangan(t), t, "teks asli: " + t);
+/* Tanggal yang diketik penumpang tidak pernah tampil; nomor penerbangan tetap. */
+for (const [raw, hasil] of [
+  ["XX 000 15 Januari 2027", "XX-000"], ["ga402/12/01/2027", "GA-402"], ["GA402 28/12/26", "GA-402"], ["GA402 28/12", "GA-402"], ["2026-12-28 GA402", "GA-402"],
+  ["GA-402, 28 Des 2026", "GA-402"], ["GA 402 28Des", "GA-402"], ["GA 402 / 28 December 2026", "GA-402"], ["GA 402 Dec 28, 2026", "GA-402"], ["QG965 (28-12-2026)", "QG-965"],
+  ["ID 6512 tgl 28", "ID-6512"], ["Senin, 28 Desember 2026 JT 34", "JT-34"], ["JT610 281226", "JT-610"], ["8B 123 28 12 2026", "8B-123"], ["JT 34 & JT 35 28/12/2026", "JT-34 & JT-35"],
+  ["GA402 delay 3 jam", "GA-402"], ["GA567/ 25 Desmeber 2026", "GA-567"], ["Qg955&Qg955", "QG-955"], ["Qg493 / 28 - 12 -2026", "QG-493"], ["19 - 12 - 2026 & QqG 211", "QqG 211"], ["Desember 2026", ""], ["17dec2026", ""], ["TRA202/17DEC2026", "TRA202"], ["IW 1937/11/11/2026", "IW-1937"], ["Garuda 402, 28/12/2026", "Garuda 402"], ["besok pagi", "besok pagi"], ["28 Desember 2026", ""], ["28/12/2026", ""], ["", ""],
+]) assert.equal(m.nomorPenerbangan(raw), hasil, raw);
 for (const [airport, judul] of [["Bandara Tanpa Kode", "[CSS Airline B2C] Bandara Tanpa Kode — 1.00"], ["", "[CSS Airline B2C] 1.00"], ["-", "[CSS Airline B2C] 1.00"], ["–", "[CSS Airline B2C] 1.00"], [" — ", "[CSS Airline B2C] 1.00"]]) {
   const satu = data([{ ...jwb("x", "2027-01-02 02:00:00", { scores: [1] }), airport }]);
   assert.equal(m.susunEmail(m.jawabanEmail(satu, "x")).judul, judul);
@@ -105,9 +109,13 @@ assert.equal(m.tanggalWib("2026-12-31 18:30:00"), "01-Jan-2027", "tahun bergeser
 for (const t of ["", "-", "besok", "28/12/2026 13:47", "2026-12-28"]) {
   assert.equal(m.tanggalWib(t), "", t);
   const h = m.susunEmail({ ...m.CONTOH, masuk: t }).html;
-  assert.ok(!h.includes("<span") && !h.includes("| </p>") && h.includes("Flight : "), "tanpa tanggal, email tetap jadi: " + t);
+  assert.ok(!h.includes("<span") && !h.includes(", </p>") && !/\d{4}/.test(h.match(/<\/table><p [^>]*>(.*?)<\/p>/)[1]) && h.includes("Flight : XX-<wbr>000 |"), "tanpa tanggal, email tetap jadi: " + t);
 }
-assert.match(m.susunEmail({ ...m.CONTOH, airline: "", flight: "", route: "" }).html, /<\/table><p [^>]*><span [^>]*>01-Jan-2027<\/span><\/p>/, "tanpa info lain: tanggal tetap tampil");
+assert.match(m.susunEmail({ ...m.CONTOH, airline: "", flight: "", route: "" }).html, /<\/table><p [^>]*><span [^>]*>28-Des-2026<\/span><\/p>/, "tanpa info lain: tanggal tetap tampil");
+for (const o of [{}, { flight: "" }, { airline: "", flight: "" }, { route: "" }]) {
+  const baris = m.susunEmail({ ...m.CONTOH, ...o }).html.match(/<\/table><p [^>]*>(.*?)<\/p>/)[1];
+  assert.deepEqual(baris.match(/\d{2}-[A-Za-z]{3}-\d{4}/g), ["28-Des-2026"], "satu tanggal: " + baris);
+}
 
 /* ---------- alur Power Automate ---------- */
 // Tiruan ekspresi alur (diubah pemilik alur, kompatibel salam lama dan baru):
@@ -141,7 +149,7 @@ for (const [nama, o] of Object.entries({
     assert.equal(hasil, P_ALUR + isiEmail + "</body></html>", `${nama}: isi utuh`);
     for (const tag of ["div", "p", "table"]) assert.equal(hasil.split(new RegExp(`<${tag}[ >]`)).length, hasil.split(`</${tag}>`).length, `${nama}: pasangan <${tag}>`);
     const polos = hasil.replaceAll("<wbr>", "");
-    for (const t of ["Berikut kami informasikan", ">Nama Customer</th>", ">Penumpang Contoh</div>", "Maskapai Contoh Flight : XX-000, 01-Jan-2027 | Rute: CGK-DPS", "01-Jan-2027</span></p>", "Rating rendah pada pelayanan", ">Area Layanan</th>", 'href="https://css-airline-station-access-gapura-oneclick.pages.dev"']) {
+    for (const t of ["Berikut kami informasikan", ">Nama Customer</th>", ">Penumpang Contoh</div>", "Maskapai Contoh Flight : XX-000, <span style=\"white-space:nowrap\">28-Des-2026</span> | Rute: CGK-DPS</p>", "Rating rendah pada pelayanan", ">Area Layanan</th>", 'href="https://css-airline-station-access-gapura-oneclick.pages.dev"']) {
       if (t === ">Penumpang Contoh</div>" && o.nama !== undefined) continue;
       assert.ok(polos.includes(t), `${nama}: ${t}`);
     }
