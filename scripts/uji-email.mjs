@@ -89,12 +89,19 @@ for (const id of ["baru1", "baru2"]) {
   assert.ok(dashboard.includes('<a href="https://css-airline-station-access-gapura-oneclick.pages.dev"') && dashboard.endsWith(".pages.dev</a>&nbsp;</p>"), "tidak ada apa pun setelah tautan");
 }
 assert.equal(m.rapikanRute("cgk dps"), "CGK-DPS");
+assert.equal(m.rapikanRute("CGK-DPS 28/12/2026"), "CGK-DPS");
+assert.equal(m.rapikanRute("TR298 19 DESEMBER 2026"), "");
+for (const [airline, tampil] of [["Citilink / 16 Nov 2026", "Citilink"], ["GA317/17NOVEMBER2026", "GA"], ["cilink 989,5 nov 2026", "cilink"], ["Lion Air tgl 28", "Lion Air"]]) {
+  const h = m.susunEmail({ ...m.CONTOH, airline, route: "TR298 19 DESEMBER 2026" }).html.replaceAll("<wbr>", "");
+  assert.ok(h.includes(`>${tampil} Flight : GA-000, <span`) && !/Nov|DESEMBER|Rute/.test(h), airline);
+}
 /* Tanggal yang diketik penumpang tidak pernah tampil; nomor penerbangan tetap. */
 for (const [raw, hasil] of [
-  ["XX 000 15 Januari 2027", "XX-000"], ["ga402/12/01/2027", "GA-402"], ["GA402 28/12/26", "GA-402"], ["GA402 28/12", "GA-402"], ["2026-12-28 GA402", "GA-402"],
-  ["GA-402, 28 Des 2026", "GA-402"], ["GA 402 28Des", "GA-402"], ["GA 402 / 28 December 2026", "GA-402"], ["GA 402 Dec 28, 2026", "GA-402"], ["QG965 (28-12-2026)", "QG-965"],
-  ["ID 6512 tgl 28", "ID-6512"], ["Senin, 28 Desember 2026 JT 34", "JT-34"], ["JT610 281226", "JT-610"], ["8B 123 28 12 2026", "8B-123"], ["JT 34 & JT 35 28/12/2026", "JT-34 & JT-35"],
-  ["GA402 delay 3 jam", "GA-402"], ["GA567/ 25 Desmeber 2026", "GA-567"], ["Qg955&Qg955", "QG-955"], ["Qg493 / 28 - 12 -2026", "QG-493"], ["19 - 12 - 2026 & QqG 211", "QqG 211"], ["Desember 2026", ""], ["17dec2026", ""], ["TRA202/17DEC2026", "TRA202"], ["IW 1937/11/11/2026", "IW-1937"], ["Garuda 402, 28/12/2026", "Garuda 402"], ["besok pagi", "besok pagi"], ["28 Desember 2026", ""], ["28/12/2026", ""], ["", ""],
+  ["XX 000 15 Januari 2027", "XX 000"], ["ga402/12/01/2027", "GA-402"], ["GA402 28/12", "GA-402"], ["2026-12-28 GA402", "GA-402"], ["GA-402, 28 Des 2026", "GA-402"], ["GA 402 Dec 28, 2026", "GA-402"],
+  ["ID 6512 tgl 28", "ID-6512"], ["JT610 281226", "JT-610"], ["8B 123 28 12 2026", "8B-123"], ["JT 34 & JT 35 28/12/2026", "JT-34 & JT-35"], ["Qg955&Qg955", "QG-955"], ["GA402 delay 3 jam", "GA-402"], ["GA 402 at 10:30", "GA-402"],
+  ["JT 80/30 november 2026", "JT-80"], ["JT81/04Dec", "JT-81"], ["JT80/14Dec", "JT-80"], ["JT34/28/12/2026", "JT-34"], ["QG 81.28.12.2026", "QG-81"], ["GA 611/Nov 7th 2026", "GA-611"], ["QG 965 th 2026", "QG-965"], ["IW 1937/11/11/2026", "IW-1937"],
+  ["GA 5 november 2026", ""], ["GA 28/12/2026", ""], ["GA 12 Nobember 2026", ""], ["SM95WK", ""], ["QH96RJ/SEQ#106", "106"], ["CG21XZ", ""], ["Flight no 402", "no 402"], ["8B - 251", "8B-251"], ["HT80 23 Nov 2026", "HT-80"], ["FS920 / 17 Desember 2026", "FS-920"], ["G607", "G607"], ["Q6333", "Q6333"], ["R1250 / 02 DESEMBER", "R1250"], ["Garuda 402, 28/12/2026", "402"],
+  ["20,10,2026", ""], ["21ocr26", ""], ["23Nevember", ""], ["12 Nobember 2026", ""], ["28–12–2026", ""], ["2026 12 28", ""], ["28 Disember 2026", ""], ["28 desember tahun 2026", ""], ["28DEC26/28 Desember 2026", ""], ["di 28 Desmber 2026", ""], ["DES26", ""], ["besok pagi", ""], ["", ""],
 ]) assert.equal(m.nomorPenerbangan(raw), hasil, raw);
 for (const [airport, judul] of [["Bandara Tanpa Kode", "[CSS Airline B2C] Bandara Tanpa Kode — 1.00"], ["", "[CSS Airline B2C] 1.00"], ["-", "[CSS Airline B2C] 1.00"], ["–", "[CSS Airline B2C] 1.00"], [" — ", "[CSS Airline B2C] 1.00"]]) {
   const satu = data([{ ...jwb("x", "2027-01-02 02:00:00", { scores: [1] }), airport }]);
@@ -109,7 +116,7 @@ assert.equal(m.tanggalWib("2026-12-31 18:30:00"), "01-Jan-2027", "tahun bergeser
 for (const t of ["", "-", "besok", "28/12/2026 13:47", "2026-12-28"]) {
   assert.equal(m.tanggalWib(t), "", t);
   const h = m.susunEmail({ ...m.CONTOH, masuk: t }).html;
-  assert.ok(!h.includes("<span") && !h.includes(", </p>") && !/\d{4}/.test(h.match(/<\/table><p [^>]*>(.*?)<\/p>/)[1]) && h.includes("Flight : XX-<wbr>000 |"), "tanpa tanggal, email tetap jadi: " + t);
+  assert.ok(!h.includes("<span") && !h.includes(", </p>") && !/\d{4}/.test(h.match(/<\/table><p [^>]*>(.*?)<\/p>/)[1]) && h.includes("Flight : GA-<wbr>000 |"), "tanpa tanggal, email tetap jadi: " + t);
 }
 assert.match(m.susunEmail({ ...m.CONTOH, airline: "", flight: "", route: "" }).html, /<\/table><p [^>]*><span [^>]*>28-Des-2026<\/span><\/p>/, "tanpa info lain: tanggal tetap tampil");
 for (const o of [{}, { flight: "" }, { airline: "", flight: "" }, { route: "" }]) {
@@ -149,7 +156,7 @@ for (const [nama, o] of Object.entries({
     assert.equal(hasil, P_ALUR + isiEmail + "</body></html>", `${nama}: isi utuh`);
     for (const tag of ["div", "p", "table"]) assert.equal(hasil.split(new RegExp(`<${tag}[ >]`)).length, hasil.split(`</${tag}>`).length, `${nama}: pasangan <${tag}>`);
     const polos = hasil.replaceAll("<wbr>", "");
-    for (const t of ["Berikut kami informasikan", ">Nama Customer</th>", ">Penumpang Contoh</div>", "Maskapai Contoh Flight : XX-000, <span style=\"white-space:nowrap\">28-Des-2026</span> | Rute: CGK-DPS</p>", "Rating rendah pada pelayanan", ">Area Layanan</th>", 'href="https://css-airline-station-access-gapura-oneclick.pages.dev"']) {
+    for (const t of ["Berikut kami informasikan", ">Nama Customer</th>", ">Penumpang Contoh</div>", "Maskapai Contoh Flight : GA-000, <span style=\"white-space:nowrap\">28-Des-2026</span> | Rute: CGK-DPS</p>", "Rating rendah pada pelayanan", ">Area Layanan</th>", 'href="https://css-airline-station-access-gapura-oneclick.pages.dev"']) {
       if (t === ">Penumpang Contoh</div>" && o.nama !== undefined) continue;
       assert.ok(polos.includes(t), `${nama}: ${t}`);
     }
