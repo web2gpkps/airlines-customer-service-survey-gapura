@@ -9,7 +9,7 @@ import { formatDate } from "@/lib/format";
 import { MultiSelect } from "../MultiSelect";
 import { PackageDrawer } from "./PackageDrawer";
 import { ProgressStrip, packageState } from "./PackageParts";
-import { isClosed } from "./shared";
+import { isClosed, todayWib } from "./shared";
 
 export function PackagesPanel({
   items,
@@ -66,7 +66,10 @@ export function PackagesPanel({
     onFocusDone?.();
   }, [focus, onFocusDone]);
 
-  const range = { from: from || bounds.min, to: to || bounds.max };
+  /* Periode bawaan berakhir hari ini (WIB), walau case terakhir bertanggal sebelumnya. */
+  const today = todayWib();
+  const lastDate = bounds.max > today ? bounds.max : today;
+  const range = { from: from || bounds.min, to: to || lastDate };
   const groups = useMemo(
     () => groupOpen(items, { stations: selStations, categories: selCategories, klasses: selKlasses, from: range.from, to: range.to }),
     [items, selStations, selCategories, selKlasses, range.from, range.to],
@@ -126,11 +129,11 @@ export function PackagesPanel({
           <MultiSelect label="Klasifikasi" values={selKlasses} onChange={setSelKlasses} allLabel="Semua klasifikasi" options={CLASSES.map((c) => ({ value: c, label: c }))} className="flex-1 basis-52 sm:max-w-64" />
           <label className="block">
             <span className="eyebrow block">Survei dari</span>
-            <input type="date" value={range.from} min={bounds.min} max={range.to || bounds.max} onChange={(e) => setFrom(e.target.value)} className="mt-1 min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm" />
+            <input type="date" value={range.from} min={bounds.min} max={range.to} onChange={(e) => setFrom(e.target.value)} className="mt-1 min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm" />
           </label>
           <label className="block">
             <span className="eyebrow block">Sampai</span>
-            <input type="date" value={range.to} min={range.from || bounds.min} max={bounds.max} onChange={(e) => setTo(e.target.value)} className="mt-1 min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm" />
+            <input type="date" value={range.to} min={range.from || bounds.min} max={lastDate} onChange={(e) => setTo(e.target.value)} className="mt-1 min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm" />
           </label>
           <button
             onClick={create}

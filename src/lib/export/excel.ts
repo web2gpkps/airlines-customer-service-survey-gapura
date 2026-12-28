@@ -42,7 +42,9 @@ export async function buildExcel(data: ServerDashboardData, scope: ReportScope):
     const segment = data.segments[seg];
     const report = buildSegmentReport(data, seg, scope.filters[seg]);
     const ws = wb.addWorksheet(segment.sheet, { views: [{ state: "frozen", ySplit: 1 }] });
-    const personal = segment.headers.map((header) => PERSONAL_DATA_HEADER.test(header));
+    // Kolom nilai pernyataan bukan data pribadi walau judulnya memuat kata seperti "email" (mis. "lewat email/app").
+    const scoreColumns = new Set(segment.statementCols.flat());
+    const personal = segment.headers.map((header, c) => !scoreColumns.has(c) && PERSONAL_DATA_HEADER.test(header));
     ws.addRow(segment.headers.map((header, c) => (personal[c] ? "[data pribadi tidak diekspor]" : header)));
     const rows = report.responses.map((r) => r.rowIndex).sort((a, b) => a - b);
     for (const i of rows) {
