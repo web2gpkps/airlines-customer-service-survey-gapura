@@ -126,14 +126,30 @@ export function rapikanRute(raw: string): string {
 /** Semua data penumpang lewat sini sebelum masuk HTML. */
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const sel_ = (tag: "th" | "td", isi: string, gaya = "") =>
-  `<${tag} style="border:1px solid #c5d3cc;padding:8px;text-align:left;vertical-align:top;${gaya}">${isi}</${tag}>`;
+const sel_ = (tag: "th" | "td", isi: string, gaya = "", lebar = 1) =>
+  `<${tag}${lebar > 1 ? ` colspan="${lebar}"` : ""} style="border:1px solid #c5d3cc;padding:6px;text-align:left;vertical-align:top;font-size:14px;${gaya}">${isi}</${tag}>`;
 
-const tabel = (judul: string[], baris: string[][], latar: string, teks: string) =>
+/** `kosong` = isi satu baris selebar tabel bila tidak ada data. */
+const tabel = (judul: string[], baris: string[][], kosong = "") =>
   `<table style="border-collapse:collapse;width:100%;font-size:14px">` +
-  `<tr>${judul.map((j) => sel_("th", j, `background:${latar};color:${teks};`)).join("")}</tr>` +
+  `<tr>${judul.map((j) => sel_("th", j, "background:#0f3d2e;color:#ffffff;")).join("")}</tr>` +
   baris.map((b) => `<tr>${b.map((c) => sel_("td", c)).join("")}</tr>`).join("") +
+  (baris.length ? "" : `<tr>${sel_("td", kosong, "", judul.length)}</tr>`) +
   `</table>`;
+
+/** Email, tautan, dan teks panjang boleh patah di mana saja supaya tabel muat di layar HP. */
+const patah = (html: string) => `<div style="overflow-wrap:anywhere">${html}</div>`;
+
+/** Isi kosong atau hanya tanda hubung dianggap tidak ada, supaya tidak ada label menggantung. */
+const isi = (s: string) => (/^[\s\p{Pd}−]*$/u.test(s) ? "" : s.trim());
+
+/** Isi sel Station: "DJB | Citilink Flight : QG-965 | Rute: DJB-CGK". */
+function selStation(station: string, j: JawabanEmail): string {
+  const flight = isi(j.flight) && rapikanPenerbangan(j.flight);
+  const penerbangan = [isi(j.airline), flight && `Flight : ${flight}`].filter(Boolean).join(" ");
+  const rute = isi(j.route) && `Rute: ${rapikanRute(j.route)}`;
+  return [station, penerbangan, rute].filter(Boolean).join(" | ") || "-";
+}
 
 /** Paragraf tanpa margin: jarak antar bagian diatur hanya oleh baris KOSONG, supaya sama di semua klien email. */
 const p = (isi: string, gaya = "") => `<p style="margin:0;${gaya}">${isi}</p>`;
@@ -146,31 +162,24 @@ export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
   const komentar = j.komentar.map((t) => esc(t).replace(/\r?\n/g, "<br>")).join("<br><br>") || "Tidak ada komentar tertulis";
   const html =
     `<div style="font-family:'Segoe UI',Arial,sans-serif;font-size:14px;color:#1f2a26;line-height:1.5">` +
-    p("Yth. Bapak/Ibu<br>Manajemen Kantor Pusat dan Kantor Cabang<br>PT Gapura Angkasa<br>di Tempat") +
+    p("Yth. Manajemen PT Gapura Angkasa<br>di Tempat") +
     KOSONG +
     KOSONG +
     p("Berikut kami informasikan bahwa telah diterimanya keluhan/kritik/saran/rating rendah dari responden <b>Customer Satisfaction Survey (CSS) - Airline B2C</b>:") +
     KOSONG +
     tabel(
-      ["Station", "Nama Customer", "Kontak", "Feedback Kritik/Saran/Keluhan/Rekomendasi", "CSI"],
-      [[esc(station || "-"), esc(j.nama || "-"), kontak, komentar, `<b>${j.csi === null ? "-" : formatIndex(j.csi)}</b>`]],
-      "#0f3d2e",
-      "#ffffff",
+      ["Station", "Nama Customer", "Kontak", "Feedback Kritik/<wbr>Saran/<wbr>Keluhan/<wbr>Rekomendasi", "CSI"],
+      [[esc(selStation(station, j)), esc(j.nama || "-"), patah(kontak), patah(komentar), `<b style="white-space:nowrap">${j.csi === null ? "-" : formatIndex(j.csi)}</b>`]],
     ) +
-    p(`Maskapai: ${esc(j.airline || "-")} | Penerbangan: ${esc(rapikanPenerbangan(j.flight))} | Rute: ${esc(rapikanRute(j.route))}`, "font-size:13px;color:#4a5a53;") +
     KOSONG +
     p("<b>Rating Rendah</b>", "color:#0f3d2e;") +
-    (j.rendah.length
-      ? p("Responden/penumpang memberikan rating rendah pada pelayanan:") +
-        tabel(["Area Layanan", "Nilai"], j.rendah.map((r) => [esc(r.area), formatIndex(r.nilai)]), "#e6efea", "#0f3d2e")
-      : p("Tidak ada penilaian area layanan bernilai rendah")) +
-    KOSONG +
-    p("Mohon dapat ditindaklanjuti. Terima kasih.") +
+    tabel(
+      ["Area Layanan", "Nilai"],
+      j.rendah.map((r) => [esc(r.area), formatIndex(r.nilai)]),
+      "Tidak ada penilaian area layanan bernilai rendah",
+    ) +
     KOSONG +
     p(`<b style="color:#0f3d2e">Akses Dashboard CSS Airline - Akses Cabang</b><br><a href="${TAUTAN_CABANG}" style="color:#0f6b4a">${TAUTAN_CABANG}</a>&nbsp;`) +
-    KOSONG +
-    KOSONG +
-    p("Hormat kami,<br>Customer Service PT Gapura Angkasa") +
     `</div>`;
   // Subjek pilihan pemilik: "[CSS Airline B2C] DJB — 3.75" (CSI memakai titik, hanya di subjek).
   const judul = [station, j.csi === null ? "" : formatIndex(j.csi).replace(",", ".")].filter(Boolean).join(" — ");
