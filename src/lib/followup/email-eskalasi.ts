@@ -136,7 +136,7 @@ const KOSONG = p("&nbsp;");
 
 export function susunEmail(j: JawabanEmail): { judul: string; html: string } {
   // Judul masuk subjek email sinyal: "|" adalah pemisah, jadi tidak boleh ada di dalamnya.
-  const station = j.station.replace(/[|\r\n]+/g, " ").replace(/^[\s-]+$/, "").trim();
+  const station = j.station.replace(/[|\r\n]+/g, " ").replace(/^[\s\p{Pd}−]+$/u, "").trim();
   const kontak = [j.hp, j.email].filter(Boolean).map(esc).join("<br>") || "-";
   const komentar = j.komentar.map((t) => esc(t).replace(/\r?\n/g, "<br>")).join("<br><br>") || "Tidak ada komentar tertulis";
   const html =

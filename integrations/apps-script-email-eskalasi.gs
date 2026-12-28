@@ -112,7 +112,7 @@ function kirimEskalasi() {
 
 /** Kuota habis: Google menolak sebelum mengirim. */
 function pastiBelumTerkirim_(e) {
-  return /too many times|quota|limit exceeded/i.test(String((e && e.message) || e));
+  return /invoked too many times|quota/i.test(String((e && e.message) || e));
 }
 
 /** Memberi tahu pemilik skrip soal baris "mengirim" yang tertinggal, sekali per baris. Hanya ID, tanpa data penumpang. */

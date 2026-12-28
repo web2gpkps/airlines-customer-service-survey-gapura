@@ -52,7 +52,7 @@ assert.equal(m.rapikanPenerbangan("ga402/12/01/2027"), "GA-402, 12-Jan-2027");
 assert.equal(m.rapikanPenerbangan("besok pagi"), "besok pagi");
 assert.equal(m.rapikanRute("cgk dps"), "CGK-DPS");
 for (const t of ["2026-12-28 GA402", "GA402 28/12/26", "JT 34 & JT 35", "GA402 delay 3 jam"]) assert.equal(m.rapikanPenerbangan(t), t, "teks asli: " + t);
-for (const [airport, judul] of [["Bandara Tanpa Kode", "[CSS Airline] Bandara Tanpa Kode - Eskalasi Feedback Penumpang"], ["", "[CSS Airline] Eskalasi Feedback Penumpang"], ["-", "[CSS Airline] Eskalasi Feedback Penumpang"]]) {
+for (const [airport, judul] of [["Bandara Tanpa Kode", "[CSS Airline] Bandara Tanpa Kode - Eskalasi Feedback Penumpang"], ["", "[CSS Airline] Eskalasi Feedback Penumpang"], ["-", "[CSS Airline] Eskalasi Feedback Penumpang"], ["–", "[CSS Airline] Eskalasi Feedback Penumpang"], [" — ", "[CSS Airline] Eskalasi Feedback Penumpang"]]) {
   const satu = data([{ ...jwb("x", "2027-01-02 02:00:00", { scores: [1] }), airport }]);
   assert.equal(m.susunEmail(m.jawabanEmail(satu, "x")).judul, judul);
 }
@@ -151,6 +151,20 @@ w.jalan();
 assert.deepEqual(w.mail.map((e) => e.subject), ["J b | CSSSINYAL UJI"], "galat tak pasti tidak dikirim ulang");
 assert.equal(w.info.length, 1);
 assert.deepEqual(w.rows.slice(1).map((r) => r.slice(0, 2)), [["a", "perlu dicek"], ["b", "terkirim"]]);
+
+// "Limit Exceeded" soal isi satu email bukan kuota: tidak diulang terus, yang lain tetap jalan.
+w = dunia(["a", "b"]);
+w.gagal = "Limit Exceeded: Email Body Size.";
+assert.throws(w.jalan, /Body Size/);
+w.gagal = "";
+w.jalan();
+assert.deepEqual(w.mail.map((e) => e.subject), ["J b | CSSSINYAL UJI"], "email terlalu besar tidak menahan yang lain");
+assert.deepEqual(w.rows.slice(1).map((r) => r.slice(0, 2)), [["a", "perlu dicek"], ["b", "terkirim"]]);
+
+w = dunia(["a"]);
+w.gagal = "Email quota exceeded.";
+assert.throws(w.jalan, /quota/);
+assert.equal(w.rows.length, 1, "kuota habis: dicoba lagi nanti");
 
 w = dunia(["a", "rusak", "c"]);
 w.rusak.add("rusak");
