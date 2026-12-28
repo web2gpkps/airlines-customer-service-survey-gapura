@@ -61,11 +61,24 @@ const ALIAS: Record<string, string> = {
   lbh: "lebih", tmbh: "tambah", tmbah: "tambah", tida: "tidak", engk: "tidak", tidakada: "tidak ada",
   perly: "perlu", diingin: "dingin", memuasakan: "memuaskan", masukkan: "masukan", dperbaiki: "diperbaiki", utk: "untuk", smntra: "sementara", smentara: "sementara", semantra: "sementara",
   sementra: "sementara", ngak: "tidak", saranya: "saran", smga: "semoga", smoga: "semoga", smg: "semoga", semga: "semoga",
-  semiga: "semoga", semog: "semoga", bgus: "bagus", memuskan: "memuaskan", memuaskn: "memuaskan", perfecto: "perfect",
+  semiga: "semoga", semog: "semoga", smeoga: "semoga", tidal: "tidak", mbk: "mbak", mbknya: "mbaknya", cakep: "cantik", cakepp: "cantik", sekses: "sukses",
+  sujses: "sukses", manatap: "mantap", konsiten: "konsisten", baij: "baik", semangt: "semangat", bgus: "bagus", memuskan: "memuaskan", memuaskn: "memuaskan", perfecto: "perfect",
 };
 
 /** Tulisan ulang singkat: "cantik2" → "cantik", "di selesaikan" → "diselesaikan", "tidak ad" → "tidak ada". */
+/** Salah ketik yang bentuknya banyak: "perthankan", "tingkatakan", "trimakasih". */
+const EJAAN: [RegExp, string][] = [
+  [/\bdi ?pertahanan\b/g, "dipertahankan"],
+  [/\b(di ?|mem ?)?(pertahan\w*|perthan\w*|perthakn|petrhankan|pertahkan|petahankan|mempetahankan)( kan\b)?/g, "pertahankan"],
+  [/\b(di ?)?(tingkat kan|tingkatakan|tinggakatkan|tinggkatkan|tingkatka|dintingkatkan)\b/g, "tingkatkan"],
+  [/\b(trimakasih|terimakasi|trimaksih|terimaksih|trima kasih)\b/g, "terimakasih"],
+  [/\bdikonsisten( kan)?\b/g, "konsisten"],
+];
+
 const baku = (s: string): string =>
+  EJAAN.reduce((t, [re, to]) => t.replace(re, to), alias(s));
+
+const alias = (s: string): string =>
   words(s)
     .map((w) => w.replace(/^([a-z]{3,})2$/, "$1"))
     .map((w) => ALIAS[w] ?? w)
@@ -91,7 +104,7 @@ const BURUK = set(
     "unprofessional lost damaged broken crowded confusing messy noisy uncomfortable problem problems issue issues " +
     "complaint complaints waited filthy unhelpful chaotic " +
     "repot merepotkan menyulitkan mengantuk ngantuk menjebak nyamuk berdesakan berdesak mengganggu terganggu ganggu " +
-    "monoton kepanjangan kekencangan lag ngelag sampah basah minim terbatas bertele nyolot pemarah",
+    "monoton kepanjangan kekencangan kapok lag ngelag sampah basah minim terbatas bertele nyolot pemarah",
 );
 
 /** Kata yang baik; bila disangkal ("tidak puas", "belum rapi", "not good") berarti keluhan. */
@@ -100,7 +113,7 @@ const BAIK = set(
     "dibantu lancar sesuai lengkap memadai dingin berfungsi informatif responsif tanggap maksimal optimal layak aman enak " +
     "datang dijemput dilayani direspon direspons cukup helpful good friendly clean clear comfortable satisfied happy " +
     "fast working responsive informative nice great enough polite satisfactory help helped tersenyum senyum memuaskan " +
-    "cair dikembalikan diganti diterima ditanggapi istimewa spesial berkesan special",
+    "cair dikembalikan diganti diterima ditanggapi istimewa spesial berkesan special senang",
 );
 
 /** Kata pujian lain (tidak dibalik oleh penyangkal). */
@@ -109,7 +122,7 @@ const PUJIAN = set(
     "impressive commendable welcome welcoming keep semangat konsisten sukses top recommended sempurna hebat smooth " +
     "smoothly amazing wonderful appreciate appreciated unbelievably fantastic superb wow love loved friendly punctuality " +
     "hospitality star bintang jempol keren sip joss terimakasih makasih thankyou thx terbaik luar biasa mengesankan kagum " +
-    "cantik ganteng tampan sehat fine seduai complete goodjob menyenangkan excellence exelnt",
+    "cantik ganteng tampan sehat prima efficient professionally fine seduai complete goodjob menyenangkan excellence exelnt",
 );
 
 /** Kata permintaan atau usulan perbaikan. */
@@ -119,7 +132,8 @@ const SARAN = set(
     "perbaiki diperbaiki perbaikan memperbaiki tingkatkan ditingkatkan peningkatan meningkatkan sediakan disediakan " +
     "dipercepat percepat diperjelas dilengkapi lengkapi dibuat dibuatkan dibuka dilakukan diubah dibenahi benahi " +
     "evaluasi kurangi jangan should could please add need needs needed improve improved improvement better suggest " +
-    "suggestion recommend consider maybe enhance enhanced faster more wish hopefully request utamakan diutamakan",
+    "suggestion recommend consider maybe enhance enhanced faster more wish hopefully request utamakan diutamakan murahin " +
+    "murahkan jelaskan inovasi",
 );
 const SARAN_TINGKAT = set("tingkatkan ditingkatkan peningkatan meningkatkan");
 
@@ -129,7 +143,7 @@ const PENYANGKAL = set("tidak bukan tanpa belum jarang nir no not never without 
 const SELA = set(
   "ada pernah mengalami yang sama sekali ditemukan terlalu begitu terjadi merasa saya kami pun satupun satu lagi " +
     "sangat any a an the at all have had has experience experienced there was is are were be been too that really very " +
-    "so get got feel felt it we i did sering",
+    "so get got feel felt it we i did",
 );
 const SELA_SARAN = set("perlu need needs harus to yang");
 
@@ -160,7 +174,7 @@ const UMUM = set(
  * sukses") bukan saran. Kata "perlu", "harus", "mohon", "tolong", atau aspek apa pun ("lebih cepat") membuatnya saran.
  */
 const HARAPAN = set(
-  "tingkatkan ditingkatkan peningkatan meningkatkan semoga harapan harap berharap mudahan semakin makin lebih baik bagus " +
+  "semoga harapan harap berharap mudahan semakin makin lebih baik bagus amanah beramanah didepan membaik meningkat semangat giat " +
     "maju jaya sukses lagi terus tetap selalu kualitas mutu kinerja performa prestasi kedepan kedepannya depan hari agar " +
     "supaya biar kalau amin aamiin mbak mbaknya mas masnya mba petugasnya pelayanannya maskapainya lion garuda citilink " +
     "batik air super scoot pelita melayani sepenuh hati terbang berkembang berjaya jadi menjadi moga hidup gapura jauh tinggi",
@@ -187,22 +201,38 @@ const KOSONG =
 /** Ungkapan pujian yang memuat kata permintaan atau penyangkal. */
 const UNGKAPAN_BAIK: [RegExp, string][] = [
   // "Tidak ada" sebagai jawaban, lalu pujian tanpa tanda baca: "tidak ada sangat baik".
-  [/^(tidak ada|belum ada|nothing)( sih)?(?= (sangat|sudah|cukup|saya (sangat |sudah )?puas|semua|semuanya|all|bagus|good|baik|great|((tolong|mohon) )?(di)?pertahankan\w*|the best|puas|aman|memuaskan)\b)/g, " "],
+  [/^(tidak ada|belum ada|nothing)( sih)?(?= (sangat|sudah|cukup|saya (sangat |sudah )?puas|semua|semuanya|all|bagus|good|baik|great|((tolong|mohon) )?((tetap|terus|selalu) )?(di ?)?pertahankan\w*|the best|puas|aman|memuaskan)\b)/g, " "],
   [/^no(?= (all|everything)\b)/g, " "],
   // "Tambah jaya" = semoga makin jaya, bukan permintaan.
-  [/\b(tambah|nambah) (?=(jaya|sukses|bagus|baik|keren|cantik|maju|rame|ramai)\b)/g, "makin "],
+  [/\b(tambah|nambah) (?=(jaya|berjaya\w*|sukses|bagus|baik|keren|cantik|maju|rameh?|ramai|lebih (baik|bagus))\b)/g, "makin "],
+  // Penyemangat dan pujian yang memakai kata "jangan", "tetap", atau "harus".
+  [/\bjangan( pernah)? (cepat puas|lupa (ter)?senyum|putus asa|bosan|sampai berubah)\b/g, " bagus "],
+  [/\b(tetap|terus|selalu) (jaga|menjaga|maximalkan|maksimalkan|mengutamakan|menjalankan|junjung( tinggi)?|menerapkan|lakukan|jadi|menjadi)\b/g, " bagus "],
+  [/\b(tetap )?harus berjalan sesuai sop\b/g, " bagus "],
+  [/\b(layanilah|melayani)( \w+)?( dengan)? sepenuh hati\b/g, " bagus "],
+  [/\b(nomor satu|no 1|full services?|very likely|please keep it|sudah pas)\b/g, " bagus "],
+  [/\b(1000|100|10)\/10\b/g, " bagus "],
+  [/\b(sangat|sudah|cukup) teratur\b|\bsemua(nya)? normal\b/g, " bagus "],
+  [/^be (a )?better( again)?$/g, " bagus "],
+  [/\bsemoga( \w+){0,12} (begitu seterusnya|berperilaku s(e)?perti itu)\b/g, " bagus "],
+  [/\bberharap semoga( \w+){0,6} tulus\b/g, " bagus "],
+  [/\b(improve|tingkatkan) dan pertahankan\b/g, " bagus "],
+  [/^tidak cukup pertahankan\b/g, " bagus "],
+  [/\btidak (pakai|pake) lama\b/g, " bagus "],
   // "Tidak ada saran", "saran saya tidak ada", "no comment" di tengah kalimat.
   [/\b(tidak|belum) (ada|perlu)( lagi)? (saran|masukan|kritik\w*|komentar)( (dan )?(saran|masukan|kritik\w*|komentar))*( tambahan)?\b(?!.*\b(selain|kecuali|hanya)\b)/g, " bagus "],
   [/\b(saran|masukan|kritik\w*|komentar)( dari)?( saya)? (tidak ada|belum ada|nihil)\b/g, " bagus "],
   [/\b(no|tanpa) (saran|masukan|kritik\w*|komentar|koment\w*|comment\w*|suggestions?|opinion)\b/g, " bagus "],
   [/\btidak (bisa|dapat) (ber)?(ucap|berkata|diungkapkan)\w*( kata)?\b/g, " bagus "],
-  [/\b(tidak|tanpa|no) (perlu |harus |pakai |pake )?(meng)?(antri|antre|antrian|antrean|ribet|delay)\b(?!( yang| terlalu| begitu| sampai)? (lama|panjang|jelas|pasti))/g, " bagus "],
+  [/(?<!\b(semoga|agar|supaya|biar)( \w+){0,3} )\b(tidak|tanpa|no) (perlu |harus |pakai |pake )?(meng)?(antri|antre|antrian|antrean|ribet|delay)\b(?!( yang| terlalu| begitu| sampai)? (lama|panjang|jelas|pasti))/g, " bagus "],
   [/\btidak( ada)?( proses)?( yang)? (bertele|berbelit)\w*( tele)?\b/g, " bagus "],
   [/\b(small|short) (queue|line)\b/g, " bagus "],
   [/\bjauh lebih\b/g, " lebih "],
   [/\btempat sampah\b/g, " tong "],
   [/\b(more|better) than (expected|enough|i expected)\b/g, " bagus "],
-  [/\b((perlu|harus|tolong|mohon|agar|supaya|semoga|wajib) )?((tetap|terus|selalu) )?(di ?)?pertahankan\w*\b/g, " bagus "],
+  // "Pertahankan yang sudah baik, kalau bisa ditingkatkan" tanpa rincian tetap pujian.
+  [/\bpertahankan( yang)?( sudah)?( baik| bagus)? kalau bisa (di ?)?tingkatkan( lagi)?$/g, " bagus "],
+  [/\b((perlu|harus|tolong|mohon|harap|diharapkan|berharap|agar|supaya|semoga|wajib) )?(untuk )?((tetap|terus|selalu) )?(di ?)?pertahankan\w*\b/g, " bagus "],
   [/\bkeep (it )?up( the)?( good)?( work| job)?\b/g, " bagus "],
   [/\btidak (kalah|mengecewakan)\b/g, " bagus "],
   [/\bkurang lebih\b/g, " "],
@@ -215,7 +245,7 @@ const UNGKAPAN_BAIK: [RegExp, string][] = [
   [/\b(pelayanan|layanan|petugas|staf|staff|sambutan|sikap|service|respon|respons)(nya)?( (yang|sama sekali|is|was))* (tidak|not)( (terasa|terkesan))? (dingin|cold)\b/g, " bagus "],
   [/\b(complaints?|issues?|problems?)( (was|were|is|got|has been|have been))? (handled|resolved|solved|addressed|responded to)( very)? (well|quickly|properly|promptly)\b/g, " bagus "],
   // "Tidak ada yang perlu diperbaiki" / "Nothing to improve" bukan tindak lanjut, kecuali diikuti pengecualian.
-  [/\b(tidak|belum) (ada|perlu)( lagi)?( ada)?( hal| sesuatu)?( sih| si)?( yang)?( perlu| harus)?( untuk)?( di ?)?(perbaiki|diperbaiki|tingkatkan|ditingkatkan|ubah|diubah|disarankan|disaran kan|saran kan|sarankan)\b(?!.*\b(selain|kecuali)\b)/g, " bagus "],
+  [/\b(tidak|belum) (ada|perlu)( lagi)?( ada)?( hal| sesuatu)?( sih| si)?( yang)?( perlu| harus)?( untuk)?( di ?)?(perbaiki|diperbaiki|tingkatkan|ditingkatkan|tambah|ditambah|ubah|diubah|disarankan|disaran kan|saran kan|sarankan)\b(?!.*\b(selain|kecuali)\b)/g, " bagus "],
   [/\b(nothing( else)?( (that )?needs?)?( to)?( be)? (improved?|fix(ed)?)|no (need for )?improvements?( needed| required)?)\b(?!.*\b(except|apart|other than)\b)/g, " bagus "],
   [/\b(sudah )?tidak ada (yang )?(perlu )?(di)?(komentari|keluhkan)\b/g, " bagus "],
 ];
@@ -232,6 +262,8 @@ const UNGKAPAN_KELUHAN = [
   /\b(on my behalf|asked (for )?my (phone )?number)\b/,
   /\b(tidak|belum) (bisa|dapat)\b/,
   /\b(cannot|cant|could not|couldnt|unable)\b/,
+  /\bjauh dari (kata )?(baik|bagus|memuaskan|sempurna|harapan)\b/,
+  /\b(naik|pakai|pilih|ganti( ke)?) (maskapai|pesawat) (lain|yang lain|sebelah)\b/,
   /\btidak ada (petugas|staf|staff|informasi(?! tambahan)|info(?! tambahan)|penjelasan|bantuan|pemberitahuan|kejelasan|konfirmasi|air|kursi|tempat duduk)\b/,
   /\bno (information|staff|help|explanation|announcement|assistance|one helped)\b/,
   /\b(no one|nobody) (helped|helps|there|informed|available)\b/,
@@ -248,7 +280,10 @@ const UNGKAPAN_KELUHAN = [
   /\b(long (queue|line|wait)|too long|terlalu (dingin|ramai|padat|penuh|panjang|jauh|kecil|sedikit)|antri(an)? (panjang|menumpuk|numpuk)|desak-desakan)\b/,
 ];
 
-const UNGKAPAN_SARAN = /\b(bisa lebih|akan lebih|lebih (cepat|lengkap|banyak|jelas|sering|awal)|kalau bisa|saran saya|would be|lebih (ramah|rapi|rapih|bersih|senyum|sigap|teliti|disiplin|tanggap|responsif|nyaman|tertib|informatif)|senyum\w* di?tambah\w*|lebih (tepat|maksimal|dulu di ?cetak|bagus pakai)|(timbangan|handling|koordinasi|boarding pas\w*)( \w+){0,3} lebih|mungkin (ke depan\w*|kedepan\w*) ada|(semoga|semiga|smoga)( \w+){0,3} tidak( \w+){0,3} (delay|keterlambatan|terlambat|salah|hilang|rusak)( \w+){0,2} lagi)\b/;
+const UNGKAPAN_SARAN = /\b((?<!\bsemoga( \w+){0,3} )(bisa|akan) lebih|(bisa|akan) lebih(?! (baik|bagus|maju|sukses)\b)|lebih (cepat|lengkap|banyak|jelas|sering|awal)|kalau bisa|saran saya|would be|lebih (ramah|rapi|rapih|bersih|senyum|sigap|teliti|disiplin|tanggap|responsif|nyaman|tertib|informatif)|senyum\w* di?tambah\w*|lebih (tepat|maksimal|dulu di ?cetak|bagus pakai)|(timbangan|handling|koordinasi|boarding pas\w*)( \w+){0,3} lebih|mungkin (ke depan\w*|kedepan\w*) ada|semoga( \w+){0,3} tidak( \w+){0,3} (delay|keterlambatan|terlambat|salah|hilang|rusak)|semoga( \w+){0,8} (tepat waktu|on ?time)|semoga (petugas|staf|staff)( \w+){0,3} (memperhatikan|meperhatikan|menjaga)( \w+)? (area|kebersihan)|semoga bagasi( \w+){0,2} di handle|(ci|cek ?in|check ?in|checkin) online( \w+){0,2} langsung|bisa( sedikit)? (di ?)?(ganti|perlambat|percepat|perjelas)\w*|(di ?)?(kasih|jadikan|jadi) \d+ ?kg|belum terbiasa|pontang panting|konsisten terhadap (ketentuan|aturan)|agar( \w+){0,4} dingin|koordinasi ke|tingkatkan( lagi)? ketepatan waktu)\b|^(buat (event|acara)|urutan masuk|harga tiket)\b/;
+
+/** Harapan yang menyebut hal nyata: tetap masukan walau katanya kata harapan. */
+const HARAPAN_NYATA = /\bsemoga( \w+){0,8} (tepat waktu|on ?time)\b|\bsemoga( \w+){0,3} tidak( \w+){0,3} (delay|keterlambatan|terlambat|salah|hilang|rusak)\b/;
 
 /* ---------- topik ---------- */
 
@@ -321,8 +356,6 @@ function readClause(tokens: string[], allowTingkat: boolean): { complaint: boole
   let suggestion = UNGKAPAN_SARAN.test(text);
   let praise = false;
   let negatedAt = -9;
-  if (harapanUmum(tokens)) return { complaint, suggestion: false, praise: true };
-
   const disangkal = new Set<number>(); // posisi kata di dalam ungkapan keluhan yang disangkal
   for (const re of UNGKAPAN_KELUHAN) {
     for (const m of text.matchAll(new RegExp(re.source, "g"))) {
@@ -334,6 +367,8 @@ function readClause(tokens: string[], allowTingkat: boolean): { complaint: boole
       } else complaint = true;
     }
   }
+
+  if (!complaint && !HARAPAN_NYATA.test(text) && harapanUmum(tokens)) return { complaint, suggestion: false, praise: true };
 
   tokens.forEach((t, i) => {
     const andai = tokens.slice(Math.max(0, i - 3), i).some((x) => ANDAIAN.has(fold(x)));
@@ -354,7 +389,8 @@ function readClause(tokens: string[], allowTingkat: boolean): { complaint: boole
       if (before(tokens, i, PENYANGKAL)) {
         if (andai) suggestion = true;
         else complaint = true;
-      } else praise = true;
+        // "Kecepatan", "kerapian", "kejelasan" menyebut aspek, belum memuji.
+      } else if (!/^ke\w+an(nya)?$/.test(t)) praise = true;
     } else if (inSet(PUJIAN, t)) praise = true;
 
     if (inSet(SARAN, t) && !before(tokens, i, PENYANGKAL, SELA_SARAN) && (allowTingkat || !inSet(SARAN_TINGKAT, t))) suggestion = true;
@@ -381,14 +417,22 @@ export interface TextAnalysis {
   complaint: boolean;
 }
 
+/** Jawaban yang bukan jawaban: "entahlah", "belum ada ide", "lapar, ga bisa mikir". */
+const BUKAN_JAWABAN =
+  /^((h?m+ )?entah(lah)?|belum (ada ide|tahu|pernah menggunakan)|no have additional|iya sangat perlu|((tidak|belum) ada ?)+( juga)?|untuk saat saya check ?in tidak ada|.*\bdont have an opinion\b.*|.*\b(tanya saran yang lain|lapar)\b.*\btidak bisa (mikir|berpikir))$/;
+
+/** Teks memuji keadaan sekarang; "tingkatkan" sesudahnya hanya penyemangat. "Lebih baik" belum memuji. */
+const SUDAH_BAIK = /pertahankan|(?<!\b(lebih|makin|semakin|tambah|menjadi|jadi) )\b(bagus|baik|memuaskan|puas|mantap|excellent|good)\b/;
+
 export function analyzeText(raw: string | undefined): TextAnalysis {
-  const whole = baku(normText(raw ?? ""));
+  const whole = baku(normText(raw ?? "").replace(/([a-z])\1{2,}/g, "$1"));
   const inti = words(whole).filter((w) => !BASA.has(fold(w)));
-  if (KOSONG.test(whole) || (inti.length > 0 && NIHIL.test(inti.join(" "))) || KODE.test(raw ?? "")) return { kind: "kosong", complaint: false };
+  if (KOSONG.test(whole) || BUKAN_JAWABAN.test(whole) || (inti.length > 0 && NIHIL.test(inti.join(" "))) || KODE.test(raw ?? "")) return { kind: "kosong", complaint: false };
 
   const parts = clauses(raw ?? "");
   if (aspekSaja(parts.flat())) return { kind: "masukan", complaint: true };
-  const allowTingkat = !/pertahankan/.test(whole);
+  // Yang sesudah "agar/supaya" adalah harapan ("agar penumpang puas"), bukan pujian.
+  const allowTingkat = !SUDAH_BAIK.test(whole.replace(/\b(agar|supaya|biar)\b.*/, ""));
   const read = parts.map((c) => readClause(c, allowTingkat));
   const complaint = read.some((r) => r.complaint);
   if (complaint || read.some((r) => r.suggestion)) return { kind: "masukan", complaint };
@@ -396,10 +440,10 @@ export function analyzeText(raw: string | undefined): TextAnalysis {
   const all = parts.flat();
   const praised = read.some((r) => r.praise);
   // Teks panjang tanpa kata kunci tidak boleh langsung dianggap apresiasi.
-  if (all.length > 14) {
+  if (all.length > 14 && !(praised && /pertahankan/.test(whole))) {
     const isi = all.filter((t) => ![PENGISI, UMUM, BAIK, PUJIAN].some((s) => inSet(s, t)));
     if (!praised || isi.length >= 8) return { kind: "masukan", complaint: false };
-  } else if (!praised) {
+  } else if (all.length <= 14 && !praised) {
     const text = all.join(" ");
     if (TOPIK.some((re) => re.test(text))) return { kind: "masukan", complaint: false };
     // Bila ragu (jawaban berisi tanpa pujian), di kolom mana pun dianggap perlu dilihat, bukan apresiasi.
@@ -439,12 +483,25 @@ export interface MasukanEmail {
 
 /**
  * Aturan yang disetujui pemilik: (a) ada keluhan, kritik, atau saran tertulis → ya, berapa pun CSI; (b) tanpa tulisan
- * dan CSI < 3,00 → ya; (c) CSI 3,00–4,49 tanpa tulisan → tidak; (d) hanya pujian → tidak, kecuali kena (b).
+ * dan CSI < 3,00 → ya; (c) CSI 3,00–4,49 tanpa tulisan → tidak; (d) hanya pujian → tidak pernah, berapa pun CSI.
  * Hanya keputusan; tidak mengirim apa pun.
  */
+/**
+ * Tulisan itu pujian (bukan sekadar kosong atau asal ketik). Di kolom "paling berkesan", menyebut layanan juga pujian.
+ */
+function pujian(raw: string | undefined, kolomBerkesan = false): boolean {
+  if (/👍|👌|❤|♥|🥰|😍/u.test(raw ?? "")) return true;
+  if (analyzeText(raw).kind === "kosong") return false;
+  const tokens = clauses(raw ?? "").flat();
+  if (tokens.some((t) => [BAIK, PUJIAN, HARAPAN].some((s) => inSet(s, t)))) return true;
+  const text = tokens.join(" ");
+  return kolomBerkesan && (tokens.some((t) => ASPEK.test(t)) || TOPIK.some((re) => re.test(text)));
+}
+
 export function layakEmail(i: MasukanEmail): { layak: boolean; alasan: "ada keluhan atau saran" | "CSI di bawah 3,00" | "tidak memenuhi" } {
   const tertulis = [i.improve, i.suggestion].some((t) => analyzeText(t).kind === "masukan") || keluhanDiBest(i.best);
   if (tertulis) return { layak: true, alasan: "ada keluhan atau saran" };
+  if (pujian(i.improve) || pujian(i.suggestion) || pujian(i.best, true)) return { layak: false, alasan: "tidak memenuhi" };
   // Dibulatkan dua angka, sama seperti CSI yang ditampilkan.
   if (i.csi !== null && Math.round((i.csi + Number.EPSILON) * 100) / 100 < CSI_EMAIL_MAKS) return { layak: true, alasan: "CSI di bawah 3,00" };
   return { layak: false, alasan: "tidak memenuhi" };

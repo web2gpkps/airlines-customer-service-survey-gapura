@@ -30,13 +30,13 @@ const OVERALL = "Kepuasan Keseluruhan & Loyalitas";
 
 /** Kata kunci → bagian. Yang paling spesifik lebih dulu (bagasi hilang masuk Lost and Found, bukan Penimbangan). */
 const HINTS: [RegExp, string][] = [
-  [/\b(lost|found|hilang|kehilangan|pir|dibanting)\b|\b(bagasi|koper|tas|baggage|luggage|bag)\w*( \w+){0,3} (rusak|pecah|sobek|penyok|damaged|broken)\b|\b(kerusakan|damaged|broken) (bagasi|koper|tas|baggage|luggage|bag)\b/, "Lost and Found"],
+  [/\b(lost|found|hilang|kehilangan|pir|dibanting)\b|(?<!timbangan\w* )\b(bagasi|koper|tas|baggage|luggage|bag)\w*( \w+){0,3} (rusak|pecah|sobek|penyok|damaged|broken)\b|\b(kerusakan|damaged|broken) (bagasi|koper|tas|baggage|luggage|bag)\b/, "Lost and Found"],
   [/\b(bagasi\w*|baggage|luggage|koper\w*|timbang\w*|kelebihan|overweight|excess|kasir|qris|struk|tag|label)\b/, "Penimbangan & Pembayaran Bagasi"],
   [/\b(delay\w*|terlambat|telat|molor|cancel\w*|batal|pembatalan|refund|rebooking|reschedule|jadwal|komplain|keluhan|kompensasi|compensation|kendala|masalah)\b/, KENDALA_CATEGORY],
   [/\b(transit|transfer|connecting|lanjutan|sambungan)\b/, "Transit / Transfer"],
-  [/\b(gate|boarding|zona|prioritas|lansia|disabilitas|kursi roda|wheelchair|garbarata)\b/, "Boarding Gate"],
-  [/\b(security|screening|keamanan|x-?ray|aman|barang terlarang|dilarang)\b/, "Keamanan & Kepatuhan Prosedur"],
-  [/\b(check-?in|counter|loket|antri\w*|antrean|queue|dokumen\w*|tiket|ticket|verifikasi|kiosk|paspor|ktp|identitas)\b/, "Check-in & Dokumen"],
+  [/\b((di)?gate(nya)?|boarding|zona|prioritas|lansia|disabilitas|kursi roda|wheelchair|garbarata)\b/, "Boarding Gate"],
+  [/\b(security|screening|keamanan|x-?ray|(tidak|kurang) aman|barang terlarang|dilarang)\b/, "Keamanan & Kepatuhan Prosedur"],
+  [/\b(che?c?k[- ]?in|cek[- ]?in|(counter|konter)(nya)?|loket|n?g?antri\w*|antrean|queue|dokumen\w*|tiket|ticket|verifikasi|kiosk|paspor|ktp|identitas)\b/, "Check-in & Dokumen"],
 ];
 
 /** Bagian paling cocok untuk teks tanpa data skor; bila tak ada kata kunci, bagian umum (kepuasan keseluruhan). */

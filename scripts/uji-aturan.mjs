@@ -1,5 +1,6 @@
 // Tes aturan tindak lanjut. Tanpa jaringan: node --experimental-strip-types scripts/uji-aturan.mjs
 import { analyzeText, keluhanDiBest, layakEmail, tentukanKategori } from "../src/lib/followup/baca-teks.ts";
+import { sectionFromText } from "../src/lib/followup/sections.ts";
 
 let gagal = 0;
 let total = 0;
@@ -140,12 +141,13 @@ const PUTARAN4 = {
   ],
   saran: [
     "Lebih ramah", "Lbh senyum", "Senyumnya ditambahi", "Lebih rapi lagi", "tingkatkan hospitality", "Perlu ditingkatkan lagi",
-    "Sudah bagus, tapi perlu ditingkatkan", "lebih utamakan lagi penanganan lansia", "Handling bagasi lebih smooth",
+    "Sudah bagus, tapi perlu ditingkatkan", "Tingkatkan", "Tingkatkan pelayanan", "Terus tingkatkan", "Perlu ditingkatkan",
+    "lebih utamakan lagi penanganan lansia", "Handling bagasi lebih smooth",
     "Semoga tidak ada keterlambatan lagi", "Tidak ada saran selain tambah kursi",
   ],
   apresiasi: [
-    "sudah bagus tingkatkan lagi", "Terus tingkatkan", "Pertahankan yang sudah baik kalau bisa di tingkatkan",
-    "Tingkatkan pelayanan", "Semoga lebih baik lagi kedepannya", "Semoga makin maju", "Semoga tambah jaya", "Lebih bagus lagi",
+    "sudah bagus tingkatkan lagi", "Pertahankan yang sudah baik kalau bisa di tingkatkan",
+    "Semoga lebih baik lagi kedepannya", "Semoga makin maju", "Semoga tambah jaya", "Lebih bagus lagi",
     "Mbaknya cantik", "Semoga mas dan mbak nya sehat selalu", "Semoga citilink terbang makin jauh lagi",
     "tidak ada sangat baik", "Tidak ada saya sangat puas", "Tidak ada tolong dipertahankan", "GAK ADA BAGUS SEMUA",
     "Tidak ada all good", "Tidak perlu antri", "bandaranya tidak terlalu jauh", "Segala kendala bisa di selesaikan dengan baik",
@@ -171,12 +173,39 @@ cek("email a: keluhan walau CSI 5", email({ improve: "Toilet kotor" }), true);
 cek("email a: saran pada CSI 4,50", email({ suggestion: "Tambah kursi", csi: 4.5 }), true);
 cek("email a: keluhan di best", email({ best: "counter kurang banyak" }), true);
 cek("email b: tanpa tulisan CSI 2,99", email({ csi: 2.99 }), true);
-cek("email b: hanya pujian CSI rendah", email({ improve: "sudah bagus", csi: 2 }), true);
+cek("email b: hanya pujian CSI rendah", email({ improve: "sudah bagus", csi: 2 }), false);
 cek("email c: CSI 3,00 tanpa tulisan", email({ csi: 3 }), false);
 cek("email c: CSI 2,996 dibulatkan 3,00", email({ csi: 2.996 }), false);
 cek("email c: CSI 4,49 tanpa tulisan", email({ improve: "-", suggestion: "tidak ada", csi: 4.49 }), false);
 cek("email d: hanya pujian", email({ improve: "sudah bagus, pertahankan", best: "Keramahan petugas", csi: 4 }), false);
 cek("email: CSI kosong tanpa tulisan", email({ csi: null }), false);
+
+// Putaran 5: temuan Reviewer.
+for (const t of ["Good job", "mbknya cakep bangett", "Antrian sangat teratur", "Trimakasih untuk layanan nya", "Semuanya normal",
+  "Perthankan", "Hmm entahlah", "Tidak ada yang perlu diperbaiki mohon untuk dipertahankan", "Tidak ada tetap di pertahanan",
+  "Tanya saran yg lain aja bang, lg lapar ga bisa mikir", "ga pake lama"]) {
+  cek(`bukan masukan ${JSON.stringify(t)}`, analyzeText(t).kind === "masukan" || analyzeText(t).complaint, false);
+  cek(`tidak diemail ${JSON.stringify(t)}`, email({ improve: t, csi: 5 }), false);
+}
+for (const t of ["Tidak ada smeoga tidak sering delay", "semoga tidak sering delay", "Tingkatkan lagi buat penerbangannya",
+  "Ci online langsung, tidak perlu antri", "Semiga tidak delay lagi", "Semoga bisa tepat waktu", "semoga selalu ontime",
+  "Tidal cukup baik", "qline bisa diganti yang baru", "kecepatan proses check in dan pengaturan antrean", "masih jauh dari baik",
+  "saya kapok", "lebih baik naik maskapai lain", "Tingkatkan", "Tingkatkan pelayanan", "Perlu ditingkatkan"]) {
+  cek(`masukan ${JSON.stringify(t)}`, analyzeText(t).kind, "masukan");
+  cek(`diemail ${JSON.stringify(t)}`, email({ improve: t }), true);
+}
+cek("Tingkatkan = Saran", kat({ improve: "Tingkatkan" }), S);
+cek("email: Good job CSI 1", email({ improve: "Good job", csi: 1 }), false);
+cek("email: pujian di best saja, CSI 1", email({ best: "Keramahan petugas", csi: 1 }), false);
+cek("email: jempol saja, CSI 1", email({ suggestion: "👍", csi: 1 }), false);
+cek("email: bukan jawaban, CSI 2", email({ improve: "Hmm entahlah", csi: 2 }), true);
+cek("email: asal ketik, CSI 2", email({ improve: "-", suggestion: "tidak ada", csi: 2 }), true);
+cek("area: timbangan rusak", sectionFromText("Timbangan bagasi masih ada yg rusak"), "Penimbangan & Pembayaran Bagasi");
+cek("area: pengumuman gate", sectionFromText("Untuk suara pengumuman digate kurang keras"), "Boarding Gate");
+cek("area: gatenya jauh", sectionFromText("Gatenya jauh"), "Boarding Gate");
+cek("area: chek in online", sectionFromText("Chek in online lemot"), "Check-in & Dokumen");
+cek("area: aman saja bukan keamanan", sectionFromText("aman, survey kepanjangan"), "Kepuasan Keseluruhan & Loyalitas");
+cek("area: bagasi rusak", sectionFromText("Bagasi saya rusak"), "Lost and Found");
 
 console.log(`${total - gagal}/${total} lulus`);
 process.exitCode = gagal ? 1 : 0;
