@@ -10,6 +10,7 @@
  */
 import { JWT } from "google-auth-library";
 import { getServiceAccount, getTrackerSheetId } from "../credentials";
+import { hasText } from "./cabang";
 import { callSupabase, supabaseConfigured } from "./supabase-transport";
 import { PESAN_PRATINJAU, pratinjauAktif } from "./pratinjau";
 import {
@@ -436,8 +437,18 @@ function appendHistory(current: string, lines: string[]): string {
  * Ubah satu baris. `expectedVersion` = nilai "Terakhir Diubah" yang dilihat pengguna; bila sudah berubah di sheet
  * (orang lain mengubahnya lebih dulu) permintaan ditolak dengan ConflictError.
  * Baris lama yang belum pernah diubah sistem punya "Terakhir Diubah" kosong; itu dianggap versi yang sama.
+ *
+ * Aturan Tindakan: bawaan WAJIB terisi saat status atau tindakan berubah (berlaku untuk akses cabang). Hanya akun utama yang
+ * boleh melewatinya lewat `actionOptional`, dan nilainya ditentukan pemanggil dari sesi di server, bukan dari kiriman browser.
+ * Tindakan yang sudah tersimpan tidak pernah dihapus oleh kolom kosong.
  */
-export async function updateItem(id: string, patch: ItemPatch, who: string, expectedVersion: string): Promise<FollowupItem> {
+export async function updateItem(
+  id: string,
+  patch: ItemPatch,
+  who: string,
+  expectedVersion: string,
+  opts: { actionOptional?: boolean } = {},
+): Promise<FollowupItem> {
   if (pratinjauAktif()) throw new ValidationError(PESAN_PRATINJAU);
   const snap = await readTracker({ fresh: true });
   const known = snap.items.find((i) => i.id === id);
@@ -455,6 +466,8 @@ export async function updateItem(id: string, patch: ItemPatch, who: string, expe
   for (const key of Object.keys(patch) as (keyof ItemPatch)[]) {
     const value = patch[key];
     if (value === undefined) continue;
+    // Kolom Tindakan yang dikosongkan akun utama = tidak diubah, bukan perintah menghapus catatan lama.
+    if (key === "action" && opts.actionOptional && !hasText(value)) continue;
     if (before[key] !== value) {
       next[key] = value;
       changed.push(key);
@@ -463,6 +476,10 @@ export async function updateItem(id: string, patch: ItemPatch, who: string, expe
   if (!changed.length) return current;
   if (changed.includes("category") && !CATEGORIES.includes(String(next.category))) {
     throw new ValidationError("Kategori tidak dikenal.");
+  }
+  // Dijaga di server, bukan hanya di tombol.
+  if (!opts.actionOptional && (changed.includes("status") || changed.includes("action")) && !hasText(next.action)) {
+    throw new ValidationError("Isi Tindakan dulu sebelum menyimpan.");
   }
 
   // Aturan turunan: selesai otomatis memberi tanggal selesai; kembali ke status terbuka mengosongkannya.

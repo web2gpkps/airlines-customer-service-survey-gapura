@@ -189,9 +189,13 @@ export function FollowupDrawer({
   const busy = phase !== "idle" || pending;
   /* Status yang boleh dipilih di formulir: hanya On Progress dan Closed. Status lain (mis. Dalam pemantauan) tampil kosong sampai dipilih. */
   const statusChoice: "" | Status = draft && (draft.status === "Dalam proses" || draft.status === "Selesai") ? draft.status : "";
-  const actionFilled = isCabang ? Boolean(remark.trim()) : Boolean(draft?.action.trim());
-  const formReady = actionFilled && statusChoice !== "";
-  const canSave = (dirty || staged.length > 0 || isCabang) && formReady && !busy;
+  /* Tindakan boleh kosong untuk akun utama. Kolom yang dikosongkan tidak menghapus Tindakan yang sudah tersimpan. */
+  const effective = item && draft && !draft.action.trim() ? { ...draft, action: item.action } : draft;
+  const changed = item && effective ? JSON.stringify(effective) !== baseline : false;
+  /* Cabang wajib mengisi remarks; akun utama cukup memilih status. */
+  const remarkMissing = isCabang && !remark.trim();
+  const formReady = !remarkMissing && statusChoice !== "";
+  const canSave = (changed || staged.length > 0 || isCabang) && formReady && !busy;
 
   /* ── evidence: pilih berkas ── */
   const pickFiles = async (files: FileList | null, group: EvidenceGroup) => {
@@ -295,9 +299,9 @@ export function FollowupDrawer({
   };
 
   const save = () => {
-    if (!item || !draft) return;
+    if (!item || !effective) return;
     if (!formReady) {
-      setMessage(!actionFilled ? (isCabang ? "Isi remarks dulu." : "Isi tindakan yang dilakukan dulu.") : "Pilih status dulu (On Progress atau Closed).");
+      setMessage(remarkMissing ? "Isi remarks dulu." : "Pilih status dulu (On Progress atau Closed).");
       return;
     }
     if (staged.some((s) => !s.title.trim())) {
@@ -308,7 +312,7 @@ export function FollowupDrawer({
     setMessage(null);
     const patch: Record<string, unknown> = {};
     const base = draftOf(item);
-    for (const k of Object.keys(draft) as (keyof Draft)[]) if (draft[k] !== base[k]) patch[k] = draft[k];
+    for (const k of Object.keys(effective) as (keyof Draft)[]) if (effective[k] !== base[k]) patch[k] = effective[k];
 
     start(async () => {
       let tindakLanjutSaved = false;
@@ -670,7 +674,7 @@ export function FollowupDrawer({
                       <Field label="PIC" hint="Siapa yang bertanggung jawab menindaklanjuti.">
                         <input value={draft.pic} onChange={(e) => set("pic", e.target.value)} maxLength={80} className={FIELD} />
                       </Field>
-                      <Field label="Tindakan yang dilakukan">
+                      <Field label="Tindakan yang dilakukan" hint={item.action.trim() ? "Boleh dikosongkan. Tindakan yang sudah tersimpan tidak ikut terhapus." : "Boleh dikosongkan."}>
                         <textarea
                           value={draft.action}
                           onChange={(e) => set("action", e.target.value)}
@@ -807,7 +811,7 @@ export function FollowupDrawer({
                         Batalkan
                       </button>
                     )}
-                    {!formReady && !message && <span className="text-xs text-muted">{!actionFilled && statusChoice === "" ? (isCabang ? "Isi remarks dan pilih status dulu." : "Isi tindakan dan pilih status dulu.") : !actionFilled ? (isCabang ? "Isi remarks dulu." : "Isi tindakan dulu.") : "Pilih status dulu (On Progress atau Closed)."}</span>}
+                    {!formReady && !message && <span className="text-xs text-muted">{remarkMissing ? (statusChoice === "" ? "Isi remarks dan pilih status dulu." : "Isi remarks dulu.") : "Pilih status dulu (On Progress atau Closed)."}</span>}
                     {message && (
                       <p role="alert" className="flex items-center gap-1.5 text-sm font-semibold text-crit">
                         <TriangleAlert aria-hidden className="size-4" />

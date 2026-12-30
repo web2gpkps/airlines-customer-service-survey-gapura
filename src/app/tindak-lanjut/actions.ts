@@ -5,13 +5,13 @@ import { redirect } from "next/navigation";
 import { AGATHA_SESSION_MAX_AGE_S, agathaMatches, createAgathaSessionToken, SESSION_COOKIE } from "@/lib/auth";
 import { buildCandidates, responseDetail, type ResponseDetail } from "@/lib/followup/candidates";
 import { AGATHA_NAME, AGATHA_SESSION_MS, CABANG_COOKIE, FOLLOWUP_COOKIE, FOLLOWUP_SESSION_MS, actorLabel, followupSecret, getCabangKode, getCabangStation, getRole, menuPasswords, requireEditor, requireReplier, requireRole } from "@/lib/followup/auth";
-import { appendRemark, cabangWriteBlocked } from "@/lib/followup/cabang";
+import { appendRemark, cabangWriteBlocked, hasText } from "@/lib/followup/cabang";
 import { buildSummary } from "@/lib/followup/classify";
 import { syncTracker, toNewRow, type SyncStatus } from "@/lib/followup/sync";
 import { ConflictError, ValidationError, appendRows, readTracker, updateItem, validatePatch, todayWib } from "@/lib/followup/tracker";
 import { PRIORITAS_KATEGORI } from "@/lib/followup/baca-teks";
 import { PESAN_PRATINJAU, pratinjauAktif } from "@/lib/followup/pratinjau";
-import { CLASSES, ID_PATTERN, TARGET_DAYS, type FollowupItem } from "@/lib/followup/types";
+import { CLASSES, ID_PATTERN, TARGET_DAYS, canEdit, type FollowupItem } from "@/lib/followup/types";
 import { clientIp } from "@/lib/guess-limit";
 import { getDashboardData } from "@/lib/sheets";
 import { safeEqual, signSession } from "@/lib/session";
@@ -120,7 +120,10 @@ const asId = (s: unknown): string => {
 export async function updateFollowupItem(id: string, patch: unknown, version: string): Promise<UpdateResult> {
   try {
     const role = await requireEditor();
-    const item = await updateItem(asId(id), validatePatch(patch), await actorLabel(role), String(version ?? "").slice(0, 40));
+    const item = await updateItem(asId(id), validatePatch(patch), await actorLabel(role), String(version ?? "").slice(0, 40), {
+      // requireEditor() hanya meloloskan akun utama (admin/management) dari sesi server; cabang memakai replyFollowupItem.
+      actionOptional: canEdit(role),
+    });
     return { ok: true, item: { ...item, history: "" } };
   } catch (err) {
     if (err instanceof ConflictError) {
@@ -220,7 +223,7 @@ export async function replyFollowupItem(id: string, input: ReplyInput): Promise<
     const status = String(input?.status ?? "");
     if (status !== "Dalam proses" && status !== "Selesai") return { ok: false, error: "Pilih status: On Progress atau Closed." };
     const remarks = String(input?.remarks ?? "").trim();
-    if (!remarks) return { ok: false, error: "Isi remarks terlebih dulu." };
+    if (!hasText(remarks)) return { ok: false, error: "Isi remarks terlebih dulu." };
 
     const snap = await readTracker({ fresh: true });
     const item = snap.items.find((i) => i.id === asId(id));
