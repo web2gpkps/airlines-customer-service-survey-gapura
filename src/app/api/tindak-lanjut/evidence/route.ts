@@ -1,9 +1,9 @@
 import { actorLabel, getCabangStation, getRole } from "@/lib/followup/auth";
 import { cabangWriteBlocked } from "@/lib/followup/cabang";
 import { clientIp } from "@/lib/guess-limit";
-import { signatureOk, validateFile } from "@/lib/followup/evidence";
+import { contentOk, validateFile } from "@/lib/followup/evidence";
 import { EvidenceError, storeEvidence } from "@/lib/followup/evidence-store";
-import { EVIDENCE_MAX_BYTES, EVIDENCE_MAX_FILES, EVIDENCE_TITLE_MAX, evidenceFileName, extOf } from "@/lib/followup/evidence-shared";
+import { EVIDENCE_MAX_BYTES, EVIDENCE_MAX_FILES, EVIDENCE_TITLE_MAX, evidenceFileName, extOf, MISMATCH_TEXT } from "@/lib/followup/evidence-shared";
 import { ConflictError, ValidationError, addEvidence, readTracker } from "@/lib/followup/tracker";
 import { ID_PATTERN, canReply, type EvidenceEntry } from "@/lib/followup/types";
 
@@ -78,8 +78,8 @@ export async function POST(request: Request) {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const ext = extOf(file.name);
-      if (!signatureOk(ext, bytes)) {
-        results.push({ index, ok: false, error: "Isi berkas tidak sesuai dengan jenisnya." });
+      if (!(await contentOk(ext, bytes))) {
+        results.push({ index, ok: false, error: MISMATCH_TEXT });
         continue;
       }
       const name = evidenceFileName({ id: item.id, date: item.date, station: item.station, title, ext });

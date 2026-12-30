@@ -19,9 +19,6 @@ export const takesPaste = ({ onBox, typing, text, fileCount }: PasteContext): bo
 const EXT_OF_MIME: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
-  "image/gif": "gif",
-  "image/webp": "webp",
-  "image/heic": "heic",
   "application/pdf": "pdf",
 };
 

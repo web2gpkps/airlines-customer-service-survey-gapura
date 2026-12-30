@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { FileImage, FileSpreadsheet, FileText, Presentation } from "lucide-react";
 import { clipboardFiles, takesPaste } from "@/lib/followup/evidence-paste";
-import { EVIDENCE_TITLE_MAX, extOf, formatBytes, groupOfExt, type EvidenceGroup } from "@/lib/followup/evidence-shared";
+import { EVIDENCE_MAX_BYTES, EVIDENCE_MAX_FILES, EVIDENCE_TITLE_MAX, extOf, formatBytes, groupOfExt, type EvidenceGroup } from "@/lib/followup/evidence-shared";
 
 const GROUP_ICON: Record<EvidenceGroup, typeof FileText> = { dokumen: FileText, gambar: FileImage, ppt: Presentation, excel: FileSpreadsheet };
 
@@ -44,6 +44,15 @@ export function EvidenceHint() {
   );
 }
 
+/** Jenis dan batas berkas, satu baris. `total` hanya untuk paket, yang mengirim semua berkas sekaligus. */
+export function EvidenceLimits({ total }: { total?: number }) {
+  return (
+    <p className="text-xs text-muted">
+      PDF, JPG, PNG, Word, Excel. Maks. {EVIDENCE_MAX_FILES} berkas, {formatBytes(EVIDENCE_MAX_BYTES)} per berkas{total ? ` (total ${formatBytes(total).replace(".", ",")})` : ""}.
+    </p>
+  );
+}
+
 function Thumb({ file }: { file: File }) {
   const [url, setUrl] = useState("");
   const group = groupOfExt(extOf(file.name)) ?? "dokumen";
@@ -60,7 +69,7 @@ function Thumb({ file }: { file: File }) {
   return (
     <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-md border border-line bg-sunken text-ink-2">
       {url ? (
-        // HEIC tidak bisa digambar kebanyakan browser: kembali ke ikon.
+        // Foto yang tidak bisa digambar browser: kembali ke ikon.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt={`Pratinjau ${file.name}`} onError={() => setUrl("")} className="size-full object-cover" />
       ) : (

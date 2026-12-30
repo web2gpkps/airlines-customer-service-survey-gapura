@@ -2,9 +2,9 @@
  * Logika paket laporan cabang di sisi server, tanpa urusan sesi dan cookie (itu di server action) supaya bisa diuji langsung.
  */
 import { randomBytes } from "node:crypto";
-import { signatureOk, validateFile } from "./evidence";
+import { contentOk, validateFile } from "./evidence";
 import { storeEvidence } from "./evidence-store";
-import { EVIDENCE_TITLE_MAX, PACKAGE_EVIDENCE_EXTS, PACKAGE_EVIDENCE_FILE_BYTES, PACKAGE_EVIDENCE_TOTAL_BYTES, evidenceFileName, extOf, formatBytes } from "./evidence-shared";
+import { EVIDENCE_TITLE_MAX, PACKAGE_EVIDENCE_FILE_BYTES, PACKAGE_EVIDENCE_TOTAL_BYTES, evidenceFileName, extOf, formatBytes, MISMATCH_TEXT } from "./evidence-shared";
 import { release, setIfAbsent } from "./kv";
 import {
   COLLECTIVE_CATEGORY,
@@ -283,10 +283,9 @@ export async function applyReply(
     const title = oneLine(e.title).slice(0, EVIDENCE_TITLE_MAX);
     if (!title) throw new PackageError("Setiap evidence perlu keterangan.");
     if (e.bytes.byteLength > PACKAGE_EVIDENCE_FILE_BYTES) throw new PackageError(`Berkas ${e.name} terlalu besar: maksimal ${formatBytes(PACKAGE_EVIDENCE_FILE_BYTES)} per berkas.`);
-    if (!PACKAGE_EVIDENCE_EXTS.includes(extOf(e.name))) throw new PackageError(`Berkas ${e.name}: jenis tidak didukung. Gunakan foto, PDF, Word, Excel, atau PowerPoint.`);
     const problem = validateFile({ name: e.name, size: e.bytes.byteLength });
     if (problem) throw new PackageError(`${e.name}: ${problem}`);
-    if (!signatureOk(extOf(e.name), e.bytes)) throw new PackageError(`${e.name}: isi berkas tidak sesuai dengan jenisnya.`);
+    if (!(await contentOk(extOf(e.name), e.bytes))) throw new PackageError(`${e.name}: ${MISMATCH_TEXT}`);
   }
 
   return withLock(async () => {

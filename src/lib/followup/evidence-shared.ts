@@ -2,11 +2,15 @@
 
 export type EvidenceGroup = "dokumen" | "gambar" | "ppt" | "excel";
 
-export const EVIDENCE_GROUPS: Record<EvidenceGroup, { label: string; exts: string[] }> = {
-  dokumen: { label: "Dokumen", exts: ["pdf", "doc", "docx", "txt", "rtf", "odt"] },
-  gambar: { label: "Gambar", exts: ["jpg", "jpeg", "png", "gif", "webp", "heic"] },
-  ppt: { label: "PPT", exts: ["ppt", "pptx"] },
-  excel: { label: "Excel", exts: ["xls", "xlsx", "csv"] },
+/** Satu-satunya daftar jenis yang boleh diunggah, untuk case dan paket. */
+export const EVIDENCE_EXTS = ["pdf", "jpg", "jpeg", "png", "doc", "docx", "xls", "xlsx"];
+
+/** Untuk ikon dan foto. Memuat juga jenis yang tidak bisa diunggah lagi, supaya berkas lama tetap tampil seperti semula. */
+const GROUP_EXTS: Record<EvidenceGroup, string[]> = {
+  dokumen: ["pdf", "doc", "docx", "txt", "rtf", "odt"],
+  gambar: ["jpg", "jpeg", "png", "gif", "webp", "heic"],
+  ppt: ["ppt", "pptx"],
+  excel: ["xls", "xlsx", "csv"],
 };
 
 // Per berkas, sesudah dikecilkan di browser. Hemat kuota Supabase (1 GB) dan di bawah batas badan permintaan Vercel (4,5 MB).
@@ -21,26 +25,34 @@ export const EVIDENCE_TITLE_MAX = 100;
 export const PACKAGE_EVIDENCE_MAX_FILES = 3;
 export const PACKAGE_EVIDENCE_FILE_BYTES = 3 * 1024 * 1024;
 export const PACKAGE_EVIDENCE_TOTAL_BYTES = 3.5 * 1024 * 1024;
-/** Jenis berkas evidence paket: foto, PDF, Word, Excel, PowerPoint (teks TXT dan CSV tidak diterima). */
-export const PACKAGE_EVIDENCE_EXTS: string[] = Object.values(EVIDENCE_GROUPS).flatMap((g) => g.exts).filter((e) => e !== "txt" && e !== "csv");
-
-export const ALL_EVIDENCE_EXTS: string[] = Object.values(EVIDENCE_GROUPS).flatMap((g) => g.exts);
 
 export const extOf = (name: string): string => (name.includes(".") ? name.split(".").pop()!.toLowerCase() : "");
 
 export const groupOfExt = (ext: string): EvidenceGroup | null =>
-  (Object.entries(EVIDENCE_GROUPS).find(([, g]) => g.exts.includes(ext))?.[0] as EvidenceGroup | undefined) ?? null;
+  (Object.entries(GROUP_EXTS).find(([, exts]) => exts.includes(ext))?.[0] as EvidenceGroup | undefined) ?? null;
 
-/** Untuk atribut `accept`: semua jenis sekaligus; jenis tiap berkas dikenali dari ekstensinya. */
-export const EVIDENCE_ACCEPT: string = ALL_EVIDENCE_EXTS.map((e) => `.${e}`).join(",");
+/** Untuk atribut `accept`. */
+export const EVIDENCE_ACCEPT: string = EVIDENCE_EXTS.map((e) => `.${e}`).join(",");
 
-/** Daftar jenis untuk petunjuk dan pesan penolakan. */
-export const EVIDENCE_TYPES_TEXT = "foto (JPG, PNG, GIF, WEBP, HEIC), PDF, Word, Excel, PowerPoint, TXT, RTF, ODT, atau CSV";
+/** Pesan penolakan; pemanggil menambahkan nama berkas di depannya. */
+export const UNSUPPORTED_TEXT = "Jenis berkas tidak didukung. Gunakan PDF, JPG, PNG, Word, atau Excel.";
+export const MISMATCH_TEXT = "Isi berkas tidak sesuai dengan jenisnya. Gunakan PDF, JPG, PNG, Word, atau Excel.";
 
-/** Sama, untuk evidence paket (`PACKAGE_EVIDENCE_EXTS`). */
-export const PACKAGE_EVIDENCE_TYPES_TEXT = "foto (JPG, PNG, GIF, WEBP, HEIC), PDF, Word, Excel, PowerPoint, RTF, atau ODT";
+const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+const ZIP = [0x50, 0x4b, 0x03, 0x04];
+const SIGNATURE: Record<string, number[]> = {
+  pdf: [0x25, 0x50, 0x44, 0x46],
+  png: [0x89, 0x50, 0x4e, 0x47],
+  jpg: [0xff, 0xd8, 0xff],
+  jpeg: [0xff, 0xd8, 0xff],
+  doc: OLE,
+  xls: OLE,
+  docx: ZIP,
+  xlsx: ZIP,
+};
 
-export const unsupportedText = (name: string, types: string): string => `${name}: jenis berkas tidak didukung. Gunakan ${types}.`;
+/** Cek tanda tangan di awal berkas supaya ekstensi tidak sekadar ganti nama (mis. .html dinamai .pdf). */
+export const signatureOk = (ext: string, b: Uint8Array): boolean => b.length >= 8 && (SIGNATURE[ext]?.every((v, i) => b[i] === v) ?? false);
 
 export const formatBytes = (n: number): string =>
   n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${Number((n / 1024 / 1024).toFixed(1))} MB`;
@@ -59,8 +71,20 @@ export function evidenceFileName(parts: { id: string; date: string; station: str
 
 /** Alasan sebuah berkas ditolak sebelum dikecilkan, atau null bila boleh. Server memeriksa ulang jenis, isi, dan ukurannya. */
 export function evidenceRefusal(file: { name: string; size: number }): string | null {
-  if (!groupOfExt(extOf(file.name))) return unsupportedText(file.name, EVIDENCE_TYPES_TEXT);
+  if (!EVIDENCE_EXTS.includes(extOf(file.name))) return `${file.name}: ${UNSUPPORTED_TEXT}`;
   if (file.size === 0) return `${file.name}: berkas kosong.`;
   if (file.size > EVIDENCE_RAW_MAX_BYTES) return `${file.name}: ukuran melebihi ${formatBytes(EVIDENCE_RAW_MAX_BYTES)}.`;
   return null;
+}
+
+/** `evidenceRefusal` ditambah tanda tangan isinya, supaya berkas yang hanya diganti ekstensinya tidak ikut dikecilkan menjadi JPG. */
+export async function evidenceFileRefusal(file: File): Promise<string | null> {
+  const refusal = evidenceRefusal(file);
+  if (refusal) return refusal;
+  const ext = extOf(file.name);
+  const head = await file.slice(0, 8).arrayBuffer().then((b) => new Uint8Array(b), () => null);
+  if (!head) return `${file.name}: berkas tidak bisa dibaca.`;
+  // PNG yang bernama .jpg (atau sebaliknya) dibiarkan lewat: foto besar dikodekan ulang, sisanya diputuskan server.
+  const ok = groupOfExt(ext) === "gambar" ? signatureOk("jpg", head) || signatureOk("png", head) : signatureOk(ext, head);
+  return ok ? null : `${file.name}: ${MISMATCH_TEXT}`;
 }

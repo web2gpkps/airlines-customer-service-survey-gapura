@@ -6,57 +6,81 @@
  * Env: EVIDENCE_UPLOAD_URL (alamat Web App) dan EVIDENCE_UPLOAD_TOKEN (token rahasia). Panduan: integrations/apps-script-evidence-upload.gs
  */
 import { PESAN_PRATINJAU, pratinjauAktif } from "./pratinjau";
-import { ALL_EVIDENCE_EXTS, EVIDENCE_MAX_BYTES, extOf, formatBytes } from "./evidence-shared";
+import { EVIDENCE_EXTS, EVIDENCE_MAX_BYTES, extOf, formatBytes, signatureOk, UNSUPPORTED_TEXT } from "./evidence-shared";
 
 export const evidenceConfigured = (): boolean =>
   Boolean(process.env.EVIDENCE_UPLOAD_URL?.trim() && (process.env.EVIDENCE_UPLOAD_TOKEN?.trim().length ?? 0) >= 24);
 
-const starts = (b: Uint8Array, sig: number[], at = 0) => sig.every((v, i) => b[at + i] === v);
+/** Bagian wajib tiap jenis OOXML; zip sembarang (pptx, odt, jar, arsip lain) yang dinamai .docx ditolak. */
+const OOXML_MAIN: Record<string, RegExp> = {
+  docx: /^word\/document\d*\.xml$/i,
+  xlsx: /^xl\/workbook\.xml$/i,
+};
+const OOXML_MAX_ENTRIES = 3000;
 
-/** Cek tanda tangan berkas supaya ekstensi tidak sekadar ganti nama (mis. .exe dinamai .pdf). */
-export function signatureOk(ext: string, b: Uint8Array): boolean {
-  if (b.length < 8) return ext === "txt" || ext === "csv";
-  switch (ext) {
-    case "pdf":
-      return starts(b, [0x25, 0x50, 0x44, 0x46]);
-    case "png":
-      return starts(b, [0x89, 0x50, 0x4e, 0x47]);
-    case "jpg":
-    case "jpeg":
-      return starts(b, [0xff, 0xd8, 0xff]);
-    case "gif":
-      return starts(b, [0x47, 0x49, 0x46, 0x38]);
-    case "webp":
-      return starts(b, [0x52, 0x49, 0x46, 0x46]) && starts(b, [0x57, 0x45, 0x42, 0x50], 8);
-    case "heic":
-      return starts(b, [0x66, 0x74, 0x79, 0x70], 4);
-    case "docx":
-    case "pptx":
-    case "xlsx":
-    case "odt":
-      return starts(b, [0x50, 0x4b, 0x03, 0x04]);
-    case "doc":
-    case "ppt":
-    case "xls":
-      return starts(b, [0xd0, 0xcf, 0x11, 0xe0]);
-    case "rtf":
-      return starts(b, [0x7b, 0x5c, 0x72, 0x74, 0x66]);
-    case "txt":
-    case "csv":
-      return !b.slice(0, 2000).includes(0); // teks biasa tidak memuat byte nol
-    default:
-      return false;
+/** Stream wajib di berkas Office lama; berkas OLE lain (ppt, msi, msg) yang dinamai .doc ditolak. */
+const OLE_MAIN: Record<string, string[]> = { doc: ["WordDocument"], xls: ["Workbook", "Book"] };
+
+/** Nama semua stream di daftar isi berkas OLE (MS-CFB). Kosong bila strukturnya rusak. */
+function oleStreams(b: Uint8Array): Set<string> {
+  const names = new Set<string>();
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b.length < 512) return names;
+  const shift = v.getUint16(30, true);
+  if (shift !== 9 && shift !== 12) return names;
+  const size = 1 << shift;
+  const at = (sector: number) => (sector + 1) * size;
+  const perFat = size / 4;
+  let sector = v.getUint32(48, true);
+  // Paling banyak satu putaran per sektor: rantai yang berputar tidak menggantung.
+  for (let left = Math.floor(b.length / size); left > 0; left--) {
+    for (let e = at(sector); e < at(sector) + size && e + 128 <= b.length; e += 128) {
+      const len = v.getUint16(e + 64, true);
+      if (b[e + 66] !== 2 || len < 2 || len > 64) continue; // 2 = stream
+      names.add(String.fromCharCode(...Array.from({ length: len / 2 - 1 }, (_, i) => v.getUint16(e + i * 2, true))));
+    }
+    // 109 sektor FAT pertama tercatat di kepala berkas; itu cukup untuk hampir 7 MB, di atas batas 3 MB.
+    const fatIndex = Math.floor(sector / perFat);
+    if (fatIndex >= 109) break;
+    const next = at(v.getUint32(76 + fatIndex * 4, true)) + (sector % perFat) * 4;
+    if (next + 4 > b.length) break;
+    sector = v.getUint32(next, true);
+  }
+  return names;
+}
+
+/**
+ * Pemeriksaan isi lengkap: tanda tangan berkas, lalu untuk docx/xlsx daftar isi zip-nya dan untuk doc/xls daftar isi OLE-nya
+ * (isinya sendiri tidak diurai). docx/xlsx harus memuat [Content_Types].xml dan bagian utama jenisnya, tanpa makro (.docm/.xlsm yang diganti nama).
+ */
+export async function contentOk(ext: string, b: Uint8Array): Promise<boolean> {
+  if (!signatureOk(ext, b)) return false;
+  const streams = OLE_MAIN[ext];
+  if (streams) {
+    const names = oleStreams(b);
+    return streams.some((n) => names.has(n));
+  }
+  const main = OOXML_MAIN[ext];
+  if (!main) return true;
+  try {
+    const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(b);
+    const names = Object.keys(zip.files);
+    return names.length <= OOXML_MAX_ENTRIES && names.includes("[Content_Types].xml") && names.some((n) => main.test(n)) && !names.some((n) => /vbaProject\.bin$/i.test(n));
+  } catch {
+    return false;
   }
 }
 
 export function validateFile(file: { name: string; size: number }): string | null {
   const ext = extOf(file.name);
-  if (!ALL_EVIDENCE_EXTS.includes(ext)) return "Jenis berkas tidak didukung.";
+  if (!EVIDENCE_EXTS.includes(ext)) return UNSUPPORTED_TEXT;
   if (file.size <= 0) return "Berkas kosong.";
   if (file.size > EVIDENCE_MAX_BYTES) return `Ukuran berkas melebihi ${formatBytes(EVIDENCE_MAX_BYTES)}.`;
   return null;
 }
 
+/** Memuat juga jenis yang tidak bisa diunggah lagi: berkas lama masih bisa disalin ke Drive. */
 export const MIME: Record<string, string> = {
   pdf: "application/pdf",
   doc: "application/msword",

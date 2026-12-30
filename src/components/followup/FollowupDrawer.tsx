@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { EvidenceList } from "@/components/followup/EvidenceList";
-import { EvidenceHint, STILL_PREPARING, StagedEvidence, useEvidencePaste } from "@/components/followup/EvidenceStaged";
+import { EvidenceHint, EvidenceLimits, STILL_PREPARING, StagedEvidence, useEvidencePaste } from "@/components/followup/EvidenceStaged";
 import { compressEvidence } from "@/lib/followup/evidence-compress";
 import type { PackageSummary } from "@/lib/followup/package-core";
 import { getItemDetail, promoteResponse, replyFollowupItem, updateFollowupItem, type ItemDetail } from "@/app/tindak-lanjut/actions";
@@ -31,8 +31,7 @@ import {
   EVIDENCE_ACCEPT,
   EVIDENCE_MAX_BYTES,
   EVIDENCE_MAX_FILES,
-  EVIDENCE_TYPES_TEXT,
-  evidenceRefusal,
+  evidenceFileRefusal,
   extOf,
   formatBytes,
 } from "@/lib/followup/evidence-shared";
@@ -204,10 +203,10 @@ export function FollowupDrawer({
           break;
         }
         const ext = extOf(file.name);
-        const refusal = evidenceRefusal(file);
+        const refusal = await evidenceFileRefusal(file);
         if (refusal) notes.push(refusal);
         else {
-          // Dikecilkan di browser dulu (foto dan Word/Excel/PPT bergambar), baru dicek batas ukuran.
+          // Dikecilkan di browser dulu (foto dan Word/Excel bergambar), baru dicek batas ukuran.
           const packed = await compressEvidence(file);
           if (packed.file.size > EVIDENCE_MAX_BYTES) {
             notes.push(`${file.name}: ${formatBytes(packed.file.size)} masih melebihi batas ${formatBytes(EVIDENCE_MAX_BYTES)}${ext === "pdf" ? " (PDF tidak bisa dikecilkan otomatis; kecilkan lewat aplikasi PDF)" : ""}.`);
@@ -746,10 +745,7 @@ export function FollowupDrawer({
                           <span className="min-w-0 break-words">{evidenceNote}</span>
                         </p>
                       )}
-                      <p className="text-xs text-muted">
-                        Bisa {EVIDENCE_TYPES_TEXT}; jenisnya dikenali otomatis. Maksimal {EVIDENCE_MAX_FILES} berkas, masing-masing sampai {formatBytes(EVIDENCE_MAX_BYTES)}. Foto dan dokumen Word/Excel/PPT yang
-                        bergambar dikecilkan otomatis (tetap tajam). Nama berkas di Database otomatis berbentuk ID, tanggal, bandara, lalu judul yang Anda ketik.
-                      </p>
+                      <EvidenceLimits />
                       {compressing && (
                         <p role="status" className="inline-flex items-center gap-2 text-xs font-semibold text-ink-2">
                           <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> Menyiapkan berkas…

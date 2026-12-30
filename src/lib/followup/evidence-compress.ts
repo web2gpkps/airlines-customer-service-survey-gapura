@@ -3,10 +3,9 @@
  *
  * - Foto: sisi terpanjang dibatasi 2200 px (cukup tajam untuk layar penuh/lightbox dan cetak A4), dikodekan ulang JPEG kualitas 0,85
  *   (tidak terlihat bedanya, ukuran biasanya turun 70-90%). Foto kecil yang sudah ringan tidak disentuh. PNG transparan diberi latar putih.
- *   GIF (bisa beranimasi) dan HEIC (tidak bisa dibaca browser) dibiarkan.
- * - Word/Excel/PowerPoint modern (.docx .xlsx .pptx): hanya gambar di dalamnya (media/*.jpg|png) yang dikecilkan dengan format yang SAMA
+ * - Word/Excel modern (.docx .xlsx): hanya gambar di dalamnya (media/*.jpg|png) yang dikecilkan dengan format yang SAMA
  *   (jadi tautan di dalam dokumen tetap benar), lalu dikemas ulang. Bila hasilnya tidak lebih kecil, berkas asli dipakai.
- * - PDF dan format lama (.doc .xls .ppt): tidak dikecilkan. Tidak ada cara aman memampatkan PDF tanpa menurunkan mutu; hanya dijaga batas ukuran.
+ * - PDF dan format lama (.doc .xls): tidak dikecilkan. Tidak ada cara aman memampatkan PDF tanpa menurunkan mutu; hanya dijaga batas ukuran.
  *
  * Aturan emas: tidak pernah mengembalikan berkas yang lebih besar atau rusak; bila ada kegagalan apa pun, berkas asli dikembalikan.
  */
@@ -17,8 +16,8 @@ export const JPEG_QUALITY = 0.85;
 /** Berkas gambar di bawah ukuran ini dibiarkan apa adanya. */
 export const SKIP_BELOW_BYTES = 300 * 1024;
 const OFFICE_MIN_BYTES = 600 * 1024;
-const IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp"]);
-const OFFICE_EXTS = new Set(["docx", "xlsx", "pptx"]);
+const IMAGE_EXTS = new Set(["jpg", "jpeg", "png"]);
+const OFFICE_EXTS = new Set(["docx", "xlsx"]);
 
 export interface CompressResult {
   file: File;
@@ -101,7 +100,7 @@ async function compressOffice(file: File): Promise<CompressResult> {
   const zip = await JSZip.loadAsync(await file.arrayBuffer()).catch(() => null);
   if (!zip) return unchanged(file);
   let touched = 0;
-  const entries = Object.values(zip.files).filter((f) => !f.dir && /^(word|xl|ppt)\/media\/[^/]+\.(jpe?g|png)$/i.test(f.name));
+  const entries = Object.values(zip.files).filter((f) => !f.dir && /^(word|xl)\/media\/[^/]+\.(jpe?g|png)$/i.test(f.name));
   for (const entry of entries) {
     const raw = await entry.async("uint8array");
     if (raw.byteLength < SKIP_BELOW_BYTES) continue;
